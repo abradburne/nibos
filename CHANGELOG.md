@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed a battery gauge jump to 100% when switching Battery Protect off. A pack that has finished charging with protection on can now recover a substantially incorrect percentage.
+
 ## 1.0.0-beta2
 
 - On boot and wake, the device checks for a signed update when Wi-Fi connects. DSlot shows the available version on the shelf. Download it from System → Update.

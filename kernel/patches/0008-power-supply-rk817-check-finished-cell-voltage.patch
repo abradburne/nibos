@@ -1,0 +1,98 @@
+Subject: [PATCH] power: supply: rk817: validate charge termination against cell voltage
+
+--- a/drivers/power/supply/rk817_charger.c
++++ b/drivers/power/supply/rk817_charger.c
+@@ -190,7 +190,13 @@
+ /* Whether a finished charge is a full battery, not a stop below full. */
+ static bool rk817_charges_to_full(struct rk817_charger *charger)
+ {
+-	return charger->max_chg_volt_uv >= charger->chg_volt_ceiling_uv;
++	/* CHARGE_FINISH can outlive a change of charge voltage. Require the
++	 * cell itself to be within one voltage step of the full target.
++	 */
++	return charger->plugged_in &&
++	       charger->chg_volt_uv == charger->chg_volt_ceiling_uv &&
++	       charger->max_chg_volt_uv == charger->chg_volt_ceiling_uv &&
++	       abs(charger->volt_avg_uv - charger->chg_volt_ceiling_uv) <= 50000;
+ }
+ 
+ static void rk817_bat_calib_vol(struct rk817_charger *charger)
+@@ -263,10 +269,46 @@
+ 	return 0;
+ }
+ 
++/* At protected termination USB powers the load. The nearly idle cell
++ * provides a voltage reference for a counter that has drifted far off.
++ * Keep counting normally during charge, discharge and ordinary small drift.
++ */
++static int rk817_correct_protected_charge(struct rk817_charger *charger)
++{
++	int percent, mah, ret;
++	u8 buf[4];
++
++	if (!charger->plugged_in || charger->charge_status != CHARGE_FINISH ||
++	    charger->chg_volt_uv >= charger->chg_volt_ceiling_uv ||
++	    charger->max_chg_volt_uv != charger->chg_volt_uv ||
++	    abs(charger->volt_avg_uv - charger->chg_volt_uv) > 50000 ||
++	    abs(charger->cur_avg_ua) > 20000 || !charger->bat_ps->battery_info)
++		return 0;
++
++	/* Same board OCV table and reference temperature as at cold boot. */
++	percent = power_supply_batinfo_ocv2cap(charger->bat_ps->battery_info,
++					      charger->volt_avg_uv, 20);
++	if (percent < 0 || percent > 100 ||
++	    abs(charger->soc - percent * 1000) < 10000)
++		return 0;
++
++	mah = DIV_ROUND_CLOSEST(percent * charger->fcc_mah, 100);
++	put_unaligned_be32(CHARGE_TO_ADC(mah, charger->res_div), buf);
++	ret = regmap_bulk_write(charger->rk808->regmap, RK817_GAS_GAUGE_Q_INIT_H3,
++				buf, sizeof(buf));
++	if (ret)
++		return ret;
++
++	charger->charge_now_uah = mah * 1000;
++	charger->soc = percent * 1000;
++	charger->soc_cal = false;
++	return 0;
++}
++
+ static int rk817_bat_calib_cap(struct rk817_charger *charger)
+ {
+ 	struct rk808 *rk808 = charger->rk808;
+-	int charge_now, charge_now_adc;
++	int charge_now, charge_now_adc, ret;
+ 	u8 bulk_reg[4];
+ 
+ 	/* Don't do anything if there's no battery. */
+@@ -291,6 +333,10 @@
+ 			charger->volt_avg_uv);
+ 		return -EINVAL;
+ 	}
++
++	ret = rk817_correct_protected_charge(charger);
++	if (ret)
++		return ret;
+ 
+ 	/*
+ 	 * Calibrate the soc and fcc on a fully charged battery: not on a charge
+@@ -310,13 +356,15 @@
+ 		 * current).
+ 		 */
+ 
+-		charger->soc = 100000;
+ 		charge_now_adc = CHARGE_TO_ADC(charger->fcc_mah,
+ 					       charger->res_div);
+ 		put_unaligned_be32(charge_now_adc, bulk_reg);
+-		regmap_bulk_write(rk808->regmap, RK817_GAS_GAUGE_Q_INIT_H3,
+-				  bulk_reg, 4);
+-
++		ret = regmap_bulk_write(rk808->regmap, RK817_GAS_GAUGE_Q_INIT_H3,
++					bulk_reg, 4);
++		if (ret)
++			return ret;
++		charger->soc = 100000;
++		charger->charge_now_uah = charger->fcc_mah * 1000;
+ 		charger->soc_cal = 1;
+ 		dev_dbg(charger->dev,
+ 			"Fully charged. SOC is %d, full capacity is %d\n",

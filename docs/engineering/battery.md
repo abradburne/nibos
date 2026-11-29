@@ -80,6 +80,31 @@ isn't reported as full and doesn't recalibrate the coulomb count to 100%.
 It is a voltage, not a percentage: a laptop-style "stop at exactly 80%" would need charging
 turned off, which on the RK817 disconnects the battery.
 
+### Gauge recovery at the protection limit
+
+On the RG DS+ a finished protected charge measured 4.07 V and about 5 mA while
+the gauge showed 10%. Raising the target to 4.35 V briefly left the old
+finished status active. The driver accepted it and wrote 4247 mAh into the
+counter before the cell started charging at about 1 A.
+
+Patch 0008 requires the cell to be within 50 mV of the full target before
+accepting a full-charge calibration. At a finished protected charge, with
+the cell within 50 mV of the protected target and current within ±20 mA,
+it checks the board's open-circuit voltage table. A discrepancy of at least
+ten percentage points reseeds the counter from the table. This is an estimate
+from the board curve. During normal use the percentage follows counted charge.
+
+On 2026-11-29, the RG DS+ running kernel `7.3.6-nibos-dirty #17` on slot B
+reached 100% on the old count while charging at the protected limit. Once
+charging stopped, the cell settled at 4.065 V and 5.7 mA. The driver corrected
+the estimate to **78%**.
+
+In the [on-device toggle test](../../hw/tests/test-protected-charge.sh), turning
+Battery Protect off for 30 seconds raised the limit to 4.35 V. Charging resumed
+at 0.98 A and the gauge stayed at 78%. Turning protection back on restored the
+4.10 V limit. The final reading was **78%**, `Not charging`, at 4.073 V and
+5.3 mA, with USB connected and Battery Protect on.
+
 ## Charging off cuts the battery
 
 An earlier battery protect (kernel #41, withdrawn in #42) held the charge with
