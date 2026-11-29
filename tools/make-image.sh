@@ -165,11 +165,19 @@ if [ "$edition" = dslot ]; then
         cd '$NIBOS_ROOT/rootfs/readahead' && mkdir -p out && gcc -O2 -static -o out/nibos-readahead readahead.c
         cd '$NIBOS_ROOT/rootfs/safe-mode' && cargo build --release --quiet
         rm -rf \$HOME/nibos-image-build" >/dev/null
-    if ! ls "$NIBOS_ROOT"/rootfs/mesa/out/mesa-nibos-*.pkg.tar.* >/dev/null 2>&1; then
+    mesa_out=$NIBOS_ROOT/rootfs/mesa/out
+    latest_mesa_package() {
+        [ -d "$mesa_out" ] || return 0
+        (cd "$mesa_out" && find . -maxdepth 1 -type f -name 'mesa-nibos-*.pkg.tar.*' ! -name '*.sig' | sort -V | tail -1)
+    }
+    mesa_package=$(latest_mesa_package)
+    if [ -z "$mesa_package" ]; then
         in_vm bash -c "mkdir -p ~/mesa-build/nibos && cp '$NIBOS_ROOT/rootfs/mesa/PKGBUILD' ~/mesa-build/nibos/ && cd ~/mesa-build/nibos && PKGDEST='$NIBOS_ROOT/rootfs/mesa/out' makepkg -s --noconfirm" >/dev/null
+        mesa_package=$(latest_mesa_package)
     fi
     # The newest build only: out/ keeps the earlier ones, and pacman given two of a package fails.
-    cp "$(ls "$NIBOS_ROOT"/rootfs/mesa/out/mesa-nibos-*.pkg.tar.* | sort -V | tail -1)" "$pkgs/"
+    [ -n "$mesa_package" ] || die "no Mesa package in $mesa_out"
+    cp "$mesa_out/$mesa_package" "$pkgs/"
     dslot_env=(DSLOT=1 SAFE_MODE="$NIBOS_ROOT/rootfs/safe-mode" PREVIEW_EMULATORS=inktick
         READAHEAD="$NIBOS_ROOT/rootfs/readahead/out/nibos-readahead"
         PACKAGES="$(find "$pkgs" -name '*.pkg.tar.*' | sort | tr '\n' ' ')")
