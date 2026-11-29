@@ -1,10 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-beta2
 
-- Check for a signed system update on boot and wake when Wi-Fi connects.
-
-- Timed power-off waits for the user session to thaw and blocks a second lid suspend during shutdown.
+- On boot and wake, the device checks for a signed update when Wi-Fi connects. DSlot shows the available version on the shelf. Download it from System → Update.
+- Timed power-off on battery now finishes waking before shutdown begins. Closing the lid can no longer start another suspend during that shutdown. In a 15-minute test, the RG DS+ started again on the first one-second power press.
 
 ## 1.0.0-beta1
 
