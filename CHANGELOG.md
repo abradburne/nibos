@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check for a signed system update on boot and wake when Wi-Fi connects.
+
 - Timed power-off waits for the user session to thaw and blocks a second lid suspend during shutdown.
 
 ## 1.0.0-beta1

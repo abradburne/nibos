@@ -1,0 +1,17 @@
+[Unit]
+Description=Check for a nibOS update over Wi-Fi
+After=nibos-update-boot.service
+RequiresMountsFor=/var/lib/nibos/state
+
+[Service]
+Type=exec
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+ExecStart=/usr/lib/nibos/update-discover
+RuntimeDirectory=nibos-update-discovery
+RuntimeDirectoryPreserve=yes
+Nice=19
+
+[Install]
+WantedBy=multi-user.target

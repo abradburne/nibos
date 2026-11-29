@@ -33,7 +33,7 @@ chmod 755 "$dest/usr/bin/nib" "$dest/usr/lib/nibos/nib-net" "$dest/usr/lib/nibos
     "$dest/usr/lib/nibos/nib-drop" \
     "$dest/usr/lib/systemd/system-sleep/nibos-unbind" "$dest/usr/lib/systemd/system-sleep/nibos-resumed" \
     "$dest/usr/lib/systemd/system-sleep/nibos-wifi-wake" "$dest/usr/lib/systemd/system-sleep/nibos-sleep-off" \
-    "$dest/usr/lib/nibos/wifi-after-wake"
+    "$dest/usr/lib/nibos/wifi-after-wake" "$dest/usr/lib/nibos/update-discover"
 # sudo ignores a rule file anyone but root may write.
 chmod 440 "$dest/etc/sudoers.d/nibos-audio" "$dest/etc/sudoers.d/nibos-clock" "$dest/etc/sudoers.d/nibos-sleep"
 install -Dm755 "$bin/nibos-input" "$dest/usr/bin/nibos-input"

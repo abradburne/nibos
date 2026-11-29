@@ -1,0 +1,14 @@
+#!/bin/sh
+# Allow time for association and DHCP without starting the radio or delaying the shelf.
+set -eu
+cd /run/nibos-update-discovery
+rm -f version
+for _ in $(seq 45); do
+    if [ "$(cat /sys/class/net/wlan0/carrier 2>/dev/null)" = 1 ] &&
+        { ip -4 route show default dev wlan0; ip -6 route show default dev wlan0; } | grep -q .; then
+        nibos-update discover > version.tmp
+        mv version.tmp version
+        exit 0
+    fi
+    sleep 1
+done

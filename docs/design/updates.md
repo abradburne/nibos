@@ -1,5 +1,12 @@
 # System updates
 
+On boot and after resume, `nibos-update-discover.service` waits up to 45 seconds
+for Wi-Fi to reconnect and obtain a default route. It checks the configured channel
+and verifies the signed manifest. DSlot shows a six-second toast the next time the
+shelf is visible, once per available version per session. Open **System → Update**
+to check and download it. Background discovery leaves pending downloads alone.
+
+
 Status: **being built.** A/B phase 2 (SPL arms the watchdog for a slot on trial, so a hang
 before systemd counts as a failed try too) is built and is tested on a device before updates go
 further than a development card. How a nibOS device updates itself: a whole system slot,

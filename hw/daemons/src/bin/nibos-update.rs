@@ -14,7 +14,8 @@
 //!   nibos-update channel stable|beta       which releases to follow
 //!   nibos-update show                      the status, in words (no root needed)
 //!
-//! Every command but `show` runs as root, through `nibos-update@<command>.service` (`nib update`
+//! Background discovery prints a verified version without staging it.
+//! Every command but `show` and `discover` runs as root, through `nibos-update@<command>.service` (`nib update`
 //! starts them; polkit lets the wheel group). Each writes `/run/nibos/update/status.json`, which
 //! `show`, `nib update` and DSlot read. What lasts across restarts is on the state partition.
 
@@ -231,6 +232,37 @@ fn get(place: &str) -> Result<Vec<u8>, Error> {
     }
 }
 
+/// Both explicit checks and background discovery trust only a signed manifest.
+fn verified_manifest(place: &str) -> Result<(Vec<u8>, String, Manifest), Error> {
+    let bytes = get(place)?;
+    let signature = get(&format!("{place}.minisig"))?;
+    let key = fs::read_to_string(sys(PUBLIC_KEY)).map_err(|_| {
+        Error::refused(
+            "no_update_key",
+            "this image has no update key: write a newer image",
+        )
+    })?;
+    let sig = String::from_utf8_lossy(&signature).into_owned();
+    verify(&bytes, &sig, &key)?;
+    let manifest = Manifest::parse(&bytes)?;
+    Ok((bytes, sig, manifest))
+}
+
+/// Print only a newer compatible version. Leave the interactive updater's state alone.
+fn discover() -> Result<(), Error> {
+    let running = release();
+    let place = match channel_manifest(&running, &channel()) {
+        Ok(place) => place,
+        Err(e) if matches!(e.code(), "none_published" | "not_found") => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let (_, _, manifest) = verified_manifest(&place)?;
+    if applicable(&manifest, &running, false).is_ok() {
+        println!("{}", manifest.version);
+    }
+    Ok(())
+}
+
 fn check(from: Option<String>) {
     let r = release();
     status("checking", "", &[]);
@@ -252,17 +284,7 @@ fn check(from: Option<String>) {
             Err(e) => fail(e),
         },
     };
-    let bytes = get(&place).unwrap_or_else(|e| fail(e));
-    let sig = get(&format!("{place}.minisig")).unwrap_or_else(|e| fail(e));
-    let key = fs::read_to_string(sys(PUBLIC_KEY)).unwrap_or_else(|_| {
-        fail_code(
-            "no_update_key",
-            "this image has no update key: write a newer image",
-        )
-    });
-    let sig = String::from_utf8_lossy(&sig).into_owned();
-    verify(&bytes, &sig, &key).unwrap_or_else(|e| fail(e));
-    let m = Manifest::parse(&bytes).unwrap_or_else(|e| fail(e));
+    let (bytes, sig, m) = verified_manifest(&place).unwrap_or_else(|e| fail(e));
     let downgrade = sys(RUN).join("allow-downgrade").exists();
     if let Err(e) = applicable(&m, &r, downgrade) {
         status("current", &e.to_string(), &[("code", js(e.code()))]);
@@ -704,7 +726,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = args.first().map(String::as_str).unwrap_or("show");
     let _ = STEP.set(cmd.to_owned());
-    if cmd != "show"
+    if !matches!(cmd, "show" | "discover")
         && unsafe { libc::geteuid() } != 0
         && std::env::var_os("NIBOS_UPDATE_TEST_ROOT").is_none()
     {
@@ -735,9 +757,15 @@ fn main() {
             write(state("channel"), &cmd["channel-".len()..]).unwrap_or_else(|e| fail(e));
             booted();
         }
+        "discover" => {
+            if let Err(e) = discover() {
+                eprintln!("nibos-update: discovery: {e}");
+                exit(1);
+            }
+        }
         "show" => show(),
         _ => {
-            eprintln!("usage: nibos-update check|download|apply|rollback|booted|ack|channel-stable|channel-beta|show");
+            eprintln!("usage: nibos-update check|download|apply|rollback|booted|ack|channel-stable|channel-beta|discover|show");
             exit(2);
         }
     }
