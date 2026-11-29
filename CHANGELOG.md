@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Timed power-off waits for the user session to thaw and blocks a second lid suspend during shutdown.
+
 ## 1.0.0-beta1
 
 The first beta of nibOS 1.0, with DSlot 1.0.0-beta1: a much faster start, games over Wi-Fi and

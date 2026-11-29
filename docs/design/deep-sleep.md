@@ -79,11 +79,10 @@ away either way.
   `/run/nibos/sleep-off-alarm` (an alarm already set for sooner, e.g. a test's `rtcwake`, is
   left alone and nothing is recorded). After waking, if its recorded alarm has been reached and
   cleared by the kernel (so the alarm woke the device, not a lid or key) and the charger is
-  still out, it logs `nibos-sleep-off: asleep the set time on battery: powering off` and queues
-  `poweroff.target` in systemd itself, not through logind:
-  `systemctl start --no-block --job-mode=replace-irreversibly poweroff.target`. logind's next
-  suspend (the lid still closed) can't replace that job and fails
-  (`suspend.target: Job suspend.target/start failed with result 'dependency'`). Woken early,
+  still out, it creates `/run/nibos-sleep-off-pending`. After systemd thaws the user
+  session, the suspend service checks the charger again and queues `poweroff.target`
+  with `--job-mode=replace-irreversibly`. The pending marker prevents a closed lid
+  from starting a second suspend during shutdown. When the device wakes early,
   it clears the alarm so it can't fire later. On the charger it does nothing
   (the device charges asleep, and `nibos-charge-boot`'s own loop sleeps it again after any wake).
   `/run/nibos/sleep-off-dry-run` makes it log instead of powering off.
@@ -217,6 +216,32 @@ together:
   skips `SLPPIN_DN_FUN` when `DEV_OFF` handles power-off and `rk808_power_off()` waits 100 ms for
   `DEV_OFF` to cut power, and refresh `charger->plugged_in` from `RK817_SYS_STS` in
   `rk817_read_props()` (`generic/0007`) so missed plug IRQs self-correct on resume.
+
+**Timed shutdown after thaw.** On 2026-11-29 the RG DS+ journal showed that queuing
+power-off inside the post hook gave `user.slice` a pending stop job before systemd could
+thaw it. In one boot logind suspended the device a second time during shutdown. The
+RTC post hook now leaves a marker in /run. The suspend service's ExecStartPost queues
+shutdown after thaw and checks the charger again. While the marker exists, the unit
+condition skips a fresh suspend. A failed shutdown request or charger reconnection
+clears the marker. A successful request keeps it until the device powers off.
+
+Tested on the RG DS+ with kernel 7.3.6-nibos-dirty #16, lid closed on battery, with a
+one-minute timeout for the test boot. At 14:02:30 JST the session thawed, at 14:02:31
+the hook queued power-off, and at 14:02:36 systemd reached the power-off target.
+The next boot had a new boot ID and RK817 ON_SOURCE 0x80 (power key). The saved
+15-minute setting was active again. This was one cycle.
+
+With the saved 15-minute setting on the same day, lid close was logged at 14:51:51
+JST. The session thawed at 15:06:52, power-off was queued one second later, and the
+power-off target was reached at 15:06:57. The first brief press had no visible effect.
+A second brief press was followed by startup without a long reset. The next journal
+began at 15:10:29 and ON_SOURCE was 0x80. Neither records the duration of the presses.
+
+In a repeat with the same 15-minute setting, the lid closed on battery at 15:12:02 JST.
+The session thawed at 15:27:03, the hook queued shutdown at 15:27:04, and systemd
+reached the power-off target at 15:27:10. The tester held power for about one second
+and saw the device start on that first press. The journal began a new boot at 15:47:40
+with a different boot ID, and RK817 ON_SOURCE read 0x80 (power key).
 
 **The stock TF-A configuration hangs.** The vendor kernel hands TF-A a sleep mode over
 `SIP_SUSPEND_MODE` (0x82000003); the stock DTB's 0x5ec is CENTER_OFF, ARMOFF_LOGOFF, PMIC_LP,

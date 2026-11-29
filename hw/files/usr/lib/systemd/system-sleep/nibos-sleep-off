@@ -7,14 +7,8 @@
 #       /run/nibos/sleep-off-alarm.
 # post: if the recorded alarm is what woke the device (the RTC has reached it and the kernel has
 #       cleared it: an alarm that fired reads empty, one that didn't still shows its time) and
-#       the charger is still out, power off: queue poweroff.target in systemd directly, with
-#       job mode replace-irreversibly, instead of asking logind. With the lid closed logind
-#       suspends again within about two seconds of the wake, and refuses a power-off or an
-#       inhibitor while a suspend is under way, so every way through logind lost that race: the
-#       retrying transient service of 753c1f5/51f0526 was frozen by the next suspend, stayed
-#       loaded, and every later hour's systemd-run failed with "already loaded" (2026-11-13:
-#       asleep all day, powered off only by the next press of the power key). An irreversible
-#       power-off job can't be replaced by logind's suspend, which then fails instead.
+#       the charger is still out, mark the shutdown as pending. systemd calls this script
+#       again as ExecStartPost after its sleep process has thawed user.slice.
 #       Otherwise clear our alarm so it can't fire later.
 #       With /run/nibos/sleep-off-dry-run present it only logs what it would do.
 #
@@ -22,14 +16,15 @@
 # device from sleeping or waking.
 run=/run/nibos
 record=$run/sleep-off-alarm
+pending=/run/nibos-sleep-off-pending
 rtc=/sys/class/rtc/rtc0
 state=${NIBOS_STATE:-/var/lib/nibos/state}
 
-[ -e $rtc/wakealarm ] || exit 0
 on_charger() { [ "$(cat $run/charger/online 2>/dev/null)" = 1 ]; }
 
 case "$1" in
 pre)
+    [ -e $rtc/wakealarm ] || exit 0
     rm -f "$record"
     on_charger && exit 0
     minutes=$(cat "$state/sleep-off-after" 2>/dev/null || echo 60)
@@ -57,16 +52,26 @@ post)
         if [ -e $run/sleep-off-dry-run ]; then
             echo "nibos-sleep-off: dry run: asleep the set time on battery, would power off"
         else
-            echo "nibos-sleep-off: asleep the set time on battery: powering off"
-            # --no-block: this hook runs inside systemd-suspend.service, which orders
-            # itself Before=shutdown.target (systemd-suspend.service.d/50-nibos.conf)
-            # so power-off starts only after all post hooks and user.slice thaw finish.
-            systemctl start --no-block --job-mode=replace-irreversibly poweroff.target ||
-                echo "nibos-sleep-off: could not queue the power-off"
+            touch "$pending"
         fi
     else
         # Woken early (or plugged in): our alarm must not fire later.
         [ -z "$(cat $rtc/wakealarm)" ] || echo 0 > $rtc/wakealarm
+    fi
+    ;;
+cleanup)
+    # A failed sleep process skips ExecStartPost. Permit the next suspend.
+    [ "${SERVICE_RESULT:-success}" = success ] || rm -f "$pending"
+    ;;
+after-thaw)
+    [ -f "$pending" ] || exit 0
+    if on_charger; then
+        rm -f "$pending"
+    elif systemctl start --no-block --job-mode=replace-irreversibly poweroff.target; then
+        echo "nibos-sleep-off: queued power-off after thaw"
+    else
+        rm -f "$pending"
+        echo "nibos-sleep-off: could not queue the power-off"
     fi
     ;;
 esac
