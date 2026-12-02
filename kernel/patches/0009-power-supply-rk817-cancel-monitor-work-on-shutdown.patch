@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alan Bradburne <abradburne@gmail.com>
+Date: Mon, 30 Nov 2026 22:22:40 +0900
+Subject: [PATCH 9/9] power: supply: rk817: cancel monitor work on shutdown
+
+rk817_charger cancels its 8-second charging monitor workqueue on
+suspend, but has no .shutdown callback. On Linux 7.3.6+, where
+rk808_power_off() runs in SYS_OFF_MODE_POWER_OFF after smp_send_stop(),
+an in-flight rk817_charging_monitor run on a secondary CPU can be
+stopped while holding rk808->regmap->mutex or the I2C bus lock, causing
+DEV_OFF to fail with -EAGAIN (falling through to PSCI while leaving the
+PMIC powered on) or deadlock.
+
+Add rk817_shutdown() to cancel charger->work synchronously during
+device_shutdown().
+
+Upstream status: candidate.
+---
+ drivers/power/supply/rk817_charger.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/drivers/power/supply/rk817_charger.c b/drivers/power/supply/rk817_charger.c
+index c081bf8..3fbfccb 100644
+--- a/drivers/power/supply/rk817_charger.c
++++ b/drivers/power/supply/rk817_charger.c
+@@ -1359,10 +1359,18 @@ static int __maybe_unused rk817_resume(struct device *dev)
+ 	return 0;
+ }
+ 
++static void rk817_shutdown(struct platform_device *pdev)
++{
++	struct rk817_charger *charger = platform_get_drvdata(pdev);
++
++	cancel_delayed_work_sync(&charger->work);
++}
++
+ static SIMPLE_DEV_PM_OPS(rk817_charger_pm, rk817_suspend, rk817_resume);
+ 
+ static struct platform_driver rk817_charger_driver = {
+ 	.probe    = rk817_charger_probe,
++	.shutdown = rk817_shutdown,
+ 	.driver   = {
+ 		.name  = "rk817-charger",
+ 		.pm		= &rk817_charger_pm,

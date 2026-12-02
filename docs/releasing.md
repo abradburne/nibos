@@ -39,7 +39,7 @@ then, logged to `out/release-build-<version>.log`:
    private `nibcase` beside the repository and had to be thrown away).
 3. Runs `tools/test-image.sh` on both images, then `tools/test-update.sh` on each, one at a
    time: they share the VM's loop devices, and two at once fail with "Device or resource busy".
-4. Collects the corresponding source from `out/sources-cache` (shared by every release; only
+4. With `SOURCES=1` only (skipped since 1.0.0-beta1), collects the corresponding source from `out/sources-cache` (shared by every release; only
    what changed is fetched) into `out/sources-<version>` and packs it. It wants
    `out/sources-<version>/SOURCES.md` first: copy the previous release's, change the version,
    and read it through for anything else that changed (the DSlot version, the projects' commits).

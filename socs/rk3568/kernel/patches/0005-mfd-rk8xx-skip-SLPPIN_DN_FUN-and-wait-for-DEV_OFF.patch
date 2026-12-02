@@ -1,32 +1,39 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Alan Bradburne <abradburne@gmail.com>
-Date: Fri, 27 Nov 2026 22:06:45 +0900
-Subject: [PATCH 5/5] mfd: rk8xx: skip SLPPIN_DN_FUN and wait for DEV_OFF on
- power-off
+Date: Mon, 30 Nov 2026 22:22:40 +0900
+Subject: [PATCH 5/5] mfd: rk8xx: quiesce IRQ and run DEV_OFF before smp_send_stop
 
 When an RK809 or RK817 has system-power-controller, rk808_power_off()
-powers the board off directly via DEV_OFF in RK817_SYS_CFG(3). Two
-things in the upstream shutdown path interfere with that:
+powers the board off directly via DEV_OFF in RK817_SYS_CFG(3). Three
+things in the upstream shutdown path interfere with reliable power-off:
 
+- rk8xx_shutdown() does not disable the PMIC IRQ, leaving regmap_irq
+  threaded handlers able to hold regmap->mutex or the I2C bus lock
+  across smp_send_stop().
 - rk8xx_shutdown() writes SLPPIN_DN_FUN to RK817_SYS_CFG(3) immediately
-  before do_kernel_power_off_prepare() writes DEV_OFF to the same
-  register, arming the SLEEP pin for power-down and issuing back-to-back
-  writes to 0xf4.
-- rk808_power_off() returns NOTIFY_DONE immediately after writing
-  DEV_OFF, letting kernel_power_off() continue into syscore_shutdown()
-  and PSCI/TF-A before the PMIC finishes cutting power.
+  before DEV_OFF is written to the same register, arming the SLEEP pin
+  for power-down and issuing back-to-back writes to 0xf4.
+- Linux 7.3.6 moved rk808_power_off() exclusively to
+  SYS_OFF_MODE_POWER_OFF (after smp_send_stop() and local_irq_disable()),
+  where a concurrent I2C-0 consumer on a stopped CPU (such as cpufreq
+  adjusting syr827 or a charger monitor tick) causes i2c_trylock_bus()
+  to fail with -EAGAIN and fall through to PSCI while leaving the PMIC
+  powered on, and rk808_power_off() also returned immediately without
+  waiting for DEV_OFF to cut power.
 
-Skip arming SLPPIN_DN_FUN in rk8xx_shutdown() when the PMIC is the
-system power controller, and wait 100 ms in rk808_power_off() after a
-successful DEV_OFF write so the PMIC completes power-off cleanly.
+Disable rk808->irq and skip SLPPIN_DN_FUN in rk8xx_shutdown(), register
+rk808_power_off() in SYS_OFF_MODE_POWER_OFF_PREPARE (before
+smp_send_stop(), while keeping SYS_OFF_MODE_POWER_OFF as an atomic
+fallback), and wait 100 ms after a successful DEV_OFF write.
 
 Upstream status: candidate.
 ---
- drivers/mfd/rk8xx-core.c | 12 ++++++++++++
- 1 file changed, 12 insertions(+)
+ drivers/mfd/rk8xx-core.c  | 35 +++++++++++++++++++++++++++++++++++
+ include/linux/mfd/rk808.h |  1 +
+ 2 files changed, 36 insertions(+)
 
 diff --git a/drivers/mfd/rk8xx-core.c b/drivers/mfd/rk8xx-core.c
-index 3dcf6ab..0cccfa9 100644
+index 21182df..af8341a 100644
 --- a/drivers/mfd/rk8xx-core.c
 +++ b/drivers/mfd/rk8xx-core.c
 @@ -11,6 +11,7 @@
@@ -46,7 +53,22 @@ index 3dcf6ab..0cccfa9 100644
  
  	return NOTIFY_DONE;
  }
-@@ -747,6 +750,15 @@ void rk8xx_shutdown(struct device *dev)
+@@ -738,6 +741,14 @@ void rk8xx_shutdown(struct device *dev)
+ 	struct rk808 *rk808 = dev_get_drvdata(dev);
+ 	int ret;
+ 
++	/*
++	 * Drain and stop the PMIC threaded IRQ before power-off/restart so no
++	 * regmap_irq handler can hold regmap->mutex or the I2C bus lock across
++	 * smp_send_stop().
++	 */
++	if (rk808->irq)
++		disable_irq(rk808->irq);
++
+ 	switch (rk808->variant) {
+ 	case RK805_ID:
+ 		ret = regmap_update_bits(rk808->regmap,
+@@ -747,6 +758,15 @@ void rk8xx_shutdown(struct device *dev)
  		break;
  	case RK809_ID:
  	case RK817_ID:
@@ -62,3 +84,44 @@ index 3dcf6ab..0cccfa9 100644
  		ret = regmap_update_bits(rk808->regmap,
  					 RK817_SYS_CFG(3),
  					 RK817_SLPPIN_FUNC_MSK,
+@@ -777,6 +797,7 @@ int rk8xx_probe(struct device *dev, int variant, unsigned int irq, struct regmap
+ 	if (!rk808)
+ 		return -ENOMEM;
+ 	rk808->dev = dev;
++	rk808->irq = irq;
+ 	rk808->variant = variant;
+ 	rk808->regmap = regmap;
+ 	dev_set_drvdata(dev, rk808);
+@@ -874,6 +895,20 @@ int rk8xx_probe(struct device *dev, int variant, unsigned int irq, struct regmap
+ 
+ 	if (device_property_read_bool(dev, "system-power-controller") ||
+ 	    device_property_read_bool(dev, "rockchip,system-power-controller")) {
++		/*
++		 * Run DEV_OFF in POWER_OFF_PREPARE first while CPUs and IRQs are
++		 * still live so i2c_lock_bus() waits cleanly for any concurrent
++		 * I2C-0 user (e.g. cpufreq regulator) instead of failing with
++		 * -EAGAIN or deadlocking on a smp_send_stop()-frozen CPU, and
++		 * keep the atomic POWER_OFF handler as a fallback.
++		 */
++		ret = devm_register_sys_off_handler(dev,
++				    SYS_OFF_MODE_POWER_OFF_PREPARE, SYS_OFF_PRIO_HIGH,
++				    &rk808_power_off, rk808);
++		if (ret)
++			return dev_err_probe(dev, ret,
++					     "failed to register poweroff prepare handler\n");
++
+ 		ret = devm_register_sys_off_handler(dev,
+ 				    SYS_OFF_MODE_POWER_OFF, SYS_OFF_PRIO_HIGH,
+ 				    &rk808_power_off, rk808);
+diff --git a/include/linux/mfd/rk808.h b/include/linux/mfd/rk808.h
+index 7ffc904..69d7da2 100644
+--- a/include/linux/mfd/rk808.h
++++ b/include/linux/mfd/rk808.h
+@@ -1462,6 +1462,7 @@ enum {
+ struct rk808 {
+ 	struct device			*dev;
+ 	struct regmap_irq_chip_data	*irq_data;
++	unsigned int			irq;
+ 	struct regmap			*regmap;
+ 	long				variant;
+ 	const struct regmap_config	*regmap_cfg;
