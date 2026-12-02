@@ -303,15 +303,23 @@ DefaultDependencies=no
 After=nibos-settings-restore.service
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/true
+# Keep the first result: a later start transaction can retry a failed restore.
+ExecStart=/bin/sh -c 'if [ ! -e /var/lib/nibos/test-restore-result ]; then systemctl show -p Result --value nibos-settings-restore.service > /var/lib/nibos/test-restore-result; systemctl show -p ExecMainStartTimestampMonotonic --value nibos-test-restore-dependent.service > /var/lib/nibos/test-restore-start; fi'
 UNIT
 ln -s ../nibos-test-restore-dependent.service "$tmp/ov/etc/systemd/system/sysinit.target.wants/nibos-test-restore-dependent.service"
 boot no-roms
-check "a stalled card mount: restore times out pending and releases a dependent service" '[ ! -e "$tmp/ov/var/lib/nibos/settings-restored" ] && [ "$(systemctl -M "$machine" show -p Result --value nibos-settings-restore.service)" = timeout ] && [ "$(systemctl -M "$machine" show -p Result --value nibos-test-restore-dependent.service)" = success ] && [ "$(systemctl -M "$machine" show -p ExecMainStartTimestampMonotonic --value nibos-test-restore-dependent.service)" -gt 0 ] && [ "$(systemctl -M "$machine" show -p ExecMainStartTimestampMonotonic --value nibos-test-restore-dependent.service)" -lt "$(systemctl -M "$machine" show -p ExecMainExitTimestampMonotonic --value nibos-mount-cards.service)" ]'
+# Compare completed timestamps, independently of radio/startup timing and of success.
+for _ in $(seq 60); do
+    [ -e "$tmp/ov/var/lib/nibos/test-restore-start" ] && \
+        [ "$(systemctl -M "$machine" show -p ExecMainExitTimestampMonotonic --value nibos-mount-cards.service)" -gt 0 ] && break
+    sleep 1
+done
+check "a stalled card mount: restore times out pending and releases a dependent service" '[ ! -e "$tmp/ov/var/lib/nibos/settings-restored" ] && [ "$(cat "$tmp/ov/var/lib/nibos/test-restore-result")" = timeout ] && [ "$(systemctl -M "$machine" show -p Result --value nibos-test-restore-dependent.service)" = success ] && [ "$(cat "$tmp/ov/var/lib/nibos/test-restore-start")" -gt 0 ] && [ "$(cat "$tmp/ov/var/lib/nibos/test-restore-start")" -lt "$(systemctl -M "$machine" show -p ExecMainExitTimestampMonotonic --value nibos-mount-cards.service)" ]'
 halt
 rm "$dropin/test-delay.conf" "$tmp/ov/etc/systemd/system/mnt-roms.mount" \
     "$tmp/ov/etc/systemd/system/nibos-test-restore-dependent.service" \
-    "$tmp/ov/etc/systemd/system/sysinit.target.wants/nibos-test-restore-dependent.service"
+    "$tmp/ov/etc/systemd/system/sysinit.target.wants/nibos-test-restore-dependent.service" \
+    "$tmp/ov/var/lib/nibos/test-restore-result" "$tmp/ov/var/lib/nibos/test-restore-start"
 boot
 check "a card written again: the settings put back, the user's, before DSlot" '[ "$(cat "$tmp/ov$h/.config/dslot/settings.toml" 2>/dev/null)" = "[system]" ] && [ "$(cat "$tmp/ov$h/.local/share/dslot/stats.tsv" 2>/dev/null)" = stats ] && [ "$(stat -c %u "$tmp/ov$h/.config/dslot/settings.toml")" = 1000 ] && [ -e "$tmp/ov/var/lib/nibos/settings-restored" ] && [ "$(systemctl -M "$machine" show -p Result --value nibos-settings-restore.service)" = success ]'
 echo changed > "$tmp/ov$h/.config/dslot/settings.toml"
