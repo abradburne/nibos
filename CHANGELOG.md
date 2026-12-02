@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Interrupted settings saves recover the last complete copy; concurrent saves and restores
+  cannot share staging files. Restoring a file publishes it only after its copy completes,
+  so an interrupted restore can be retried without retaining a partial destination. Unexpected
+  generation types leave restoration pending without discarding retained data.
+
 - A failed settings copy leaves the previous mirror intact, including when later files in
   the same batch could be copied successfully.
 

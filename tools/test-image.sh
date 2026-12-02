@@ -276,6 +276,17 @@ halt
 check "the logs on the card at power-off" 'grep -qs "^nibOS: .*(now)" "$tmp"/roms/nibos/log/boot-*.txt'
 m=$tmp/roms/nibos/settings
 check "the settings copied to NIBOS-DATA at power-off, the sign-in left out" '[ "$(cat "$m/config/dslot/settings.toml" 2>/dev/null)" = "[system]" ] && [ "$(cat "$m/dslot/stats.tsv" 2>/dev/null)" = stats ] && [ ! -e "$m/config/dslot/retroachievements.token" ]'
+# A reserved generation name with an unexpected type is not an empty mirror. Neither
+# first-start restoration nor the following shutdown save may discard the retained copy.
+rm -f "$tmp/ov/var/lib/nibos/settings-restored"
+mv "$m" "$m.old"
+printf 'unexpected generation' > "$m"
+boot
+check "an unexpected mirror type: restoration stays pending" '[ ! -e "$tmp/ov/var/lib/nibos/settings-restored" ] && [ "$(cat "$m")" = "unexpected generation" ] && journalctl -M "$machine" -u nibos-settings-restore.service -o cat --no-pager 2>/dev/null | grep -q "not a settings directory"'
+halt
+check "an unexpected mirror type: shutdown preserves the retained copy" '[ "$(cat "$m")" = "unexpected generation" ] && [ "$(cat "$m.old/dslot/stats.tsv")" = stats ]'
+rm "$m"
+mv "$m.old" "$m"
 rm -rf "$tmp/ov$h/.config/dslot" "$tmp/ov$h/.local/share/dslot" "$tmp/ov/var/lib/nibos/settings-restored"
 boot
 check "a card written again: the settings put back, the user's, before DSlot" '[ "$(cat "$tmp/ov$h/.config/dslot/settings.toml" 2>/dev/null)" = "[system]" ] && [ "$(cat "$tmp/ov$h/.local/share/dslot/stats.tsv" 2>/dev/null)" = stats ] && [ "$(stat -c %u "$tmp/ov$h/.config/dslot/settings.toml")" = 1000 ] && [ -e "$tmp/ov/var/lib/nibos/settings-restored" ] && [ "$(systemctl -M "$machine" show -p Result --value nibos-settings-restore.service)" = success ]'
