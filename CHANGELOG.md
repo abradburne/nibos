@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Mount NIBOS-DATA on an image's first boot when the newly added data partition has no kernel
+  partition name yet.
+
 - Fixed a battery gauge jump to 100% when switching Battery Protect off. A pack that has finished charging with protection on can now recover a substantially incorrect percentage.
 
 ## 1.0.0-beta2
