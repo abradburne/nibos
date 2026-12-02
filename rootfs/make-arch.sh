@@ -317,6 +317,16 @@ e2fsck -fy "$image" >/dev/null
 resize2fs -M "$image" >/dev/null 2>&1
 blocks=$(dumpe2fs -h "$image" 2>/dev/null | awk -F: '/^Block count/ { print $2 }')
 truncate -s $(( blocks * 4096 + 64 * 1024 * 1024 )) "$image"
+# An image's root fills its slot (3072 MiB, tools/assemble-image.sh's root_size). An update
+# writes this file system to the other slot and copies /home into it before it ever boots, so
+# nibos-growfs is too late there: shrunk, it left ~500 MB, and a /home with a big library's
+# DSlot thumbnails didn't fit ("couldn't keep /home", 1.0.0-beta3's OTA test). The free
+# space is zeros, which the update's zstd chunks and the image's xz all but drop.
+if [ "$for_image" = 1 ]; then
+    truncate -s 3072M "$image"
+    resize2fs "$image" >/dev/null 2>&1
+    e2fsck -fy "$image" >/dev/null
+fi
 chown "$(stat -c %u "$here")":"$(stat -c %g "$here")" "$image"
 echo "kernel modules: $release"
 du -sh "$root" | sed 's/^/root file system: /'
