@@ -45,7 +45,7 @@ for v in DSLOT_SRC NIBCASE_SRC INKTICK_SRC DSPERATE_SRC INKDOT_SRC; do
     [ -d "$d/.git" ] || die "$v: $d is not a git checkout"
     [ -z "$(git -C "$d" status --porcelain --untracked-files=no)" ] || die "$v: $d has uncommitted changes"
 done
-[ -f "$out/sources-$version/SOURCES.md" ] || die "write out/sources-$version/SOURCES.md first (the previous release's, with the version changed)"
+[ "${SOURCES:-0}" != 1 ] || [ -f "$out/sources-$version/SOURCES.md" ] || die "write out/sources-$version/SOURCES.md first (the previous release's, with the version changed)"
 for f in "$out/release-$version" "$out/nibos-$version-$BOARD_HOSTNAME.img.xz" "$out/nibos-$version-$BOARD_HOSTNAME-dslot.img.xz"; do
     [ ! -e "$f" ] || echo "note: $f exists and will be rebuilt" >&2
 done
@@ -84,7 +84,8 @@ in_vm sudo bash "$here/test-update.sh" "$dslot" "$work_dslot"
 step "test-update: nibOS"
 in_vm sudo bash "$here/test-update.sh" "$plain" "$work_plain"
 
-# --- 4. the corresponding source -----------------------------------------------------------
+# --- 4. the corresponding source (SOURCES=1 only; skipped since 1.0.0-beta1) ----------------
+if [ "${SOURCES:-0}" = 1 ]; then
 step "collect-sources"
 in_vm env DSLOT_SRC="$DSLOT_SRC" DSPERATE_SRC="$DSPERATE_SRC" INKDOT_SRC="$INKDOT_SRC" \
     INKTICK_SRC="$INKTICK_SRC" NIBCASE_SRC="$NIBCASE_SRC" \
@@ -93,6 +94,7 @@ in_vm env DSLOT_SRC="$DSLOT_SRC" DSPERATE_SRC="$DSPERATE_SRC" INKDOT_SRC="$INKDO
 step "pack-sources"
 in_vm python3 "$here/pack-sources.py" "$out/sources-$version" "nibos-$version-sources" --notes "$out/sources-$version/SOURCES.md"
 ls -la "$out/sources-$version/nibos-$version-sources-"*
+fi
 
 step "built; what needs a person is next (docs/releasing.md)"
 cat <<EOF
@@ -100,8 +102,8 @@ cat <<EOF
 2. Sign (asks for the key's passphrase), from this directory:
      tools/make-release.sh --key ~/.minisign/nibos-update.key --channel stable \\
        --notes out/release-notes-$version.md ${work_plain#"$NIBOS_ROOT/"} ${work_dslot#"$NIBOS_ROOT/"}
-3. Publish: gh release create $tag with out/release-$version/* and the notes, then
-   gh release upload $tag of out/sources-$version/nibos-$version-sources-* and SOURCES.md.
+3. Publish: gh release create $tag with out/release-$version/* and the notes (and, with
+   SOURCES=1, gh release upload $tag of out/sources-$version/nibos-$version-sources-* and SOURCES.md).
 4. Push this tree and $tag, and the project trees the images were built from.
 5. The OTA test on a device on the previous release, then the site.
 EOF
