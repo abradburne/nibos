@@ -81,7 +81,9 @@ leaves the GPT in sectors 1-33 alone):
    is written (no `/var/lib/nibos/settings-restored`, which an update keeps) it puts them back
    before DSlot starts, never over a file the new system already has. The RetroAchievements
    token is left out (exFAT keeps no permissions, and the drive reads on any computer), so the
-   player signs in again. test-image checks the copy, the token's absence and the putting back.
+   player signs in again. A failure while copying the settings tree stops saving before the
+   previous mirror is replaced. `make check` tests mixed failures and successful retry;
+   test-image checks the copy, the token's absence and the putting back.
 2. **`provision.toml`.** `nibos-provision` (at every boot, before the network, SSH and the
    console) reads `NIBOS/provision.toml` if it exists. It checks it strictly (unknown keys,
    empty or over-long values, newlines and NULs, Wi-Fi passphrase 8-63 bytes, SSH key types),

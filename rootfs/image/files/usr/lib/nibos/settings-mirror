@@ -39,10 +39,11 @@ copy_tree() {
     mkdir -p "$dst"
     (
         cd "$src"
+        # Each batch must fail on its first error, rather than returning its last result.
         find . \( -path './pulse' -o -path './pulse/*' -o -path './dslot/retroachievements.token' \) -prune \
-            -o -type d -exec sh -c 'dst=$1; shift; for d do mkdir -p "$dst/$d"; done' _ "$dst" {} +
+            -o -type d -exec sh -ec 'dst=$1; shift; for d do mkdir -p "$dst/$d"; done' _ "$dst" {} +
         find . \( -path './pulse' -o -path './pulse/*' -o -path './dslot/retroachievements.token' \) -prune \
-            -o -type f -exec sh -c 'dst=$1; shift; for f do cp "$f" "$dst/$f"; done' _ "$dst" {} +
+            -o -type f -exec sh -ec 'dst=$1; shift; for f do cp "$f" "$dst/$f"; done' _ "$dst" {} +
     )
 }
 

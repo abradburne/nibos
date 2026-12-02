@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A failed settings copy leaves the previous mirror intact, including when later files in
+  the same batch could be copied successfully.
+
 ## 1.0.0-beta3
 
 - Power-off is reliable again. A power-off, including the timed one after a long sleep on battery,
