@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed a power-off race on Linux 7.3.6 where the RK817 PMIC's `DEV_OFF` write ran after `smp_send_stop()` while its IRQ or charger monitor could still hold `i2c-0` or `regmap->mutex`, leaving the device stuck until a long power-button press.
 - Fixed a battery gauge jump to 100% when switching Battery Protect off. A pack that has finished charging with protection on can now recover a substantially incorrect percentage.
 
 ## 1.0.0-beta2
