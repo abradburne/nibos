@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed settings restoration after writing a new image: it waits for NIBOS-DATA to mount, retries on a later boot if the card is unavailable, and preserves the older copy until restoration completes.
+
 ## 1.0.0-beta3
 
 - Power-off is reliable again. A power-off, including the timed one after a long sleep on battery,

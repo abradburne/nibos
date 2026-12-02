@@ -60,7 +60,12 @@ fingerprint() {
 
 case "${1:-}" in
 save)
-    # No drive (not mounted, no card): nothing to do, and never an error that holds up sleep.
+    # Never write into an unmounted mountpoint or replace an older copy before this image
+    # has restored it. A missing card must not hold up sleep or shutdown.
+    if [ -z "${ROOT:-}" ]; then
+        mountpoint -q "$drive" || exit 0
+        [ -e /var/lib/nibos/settings-restored ] || exit 0
+    fi
     [ -d "$drive" ] && mkdir -p "$copy" 2>/dev/null || exit 0
     stamp=""
     sig=""
@@ -92,15 +97,15 @@ save)
         sync -f "$copy" 2>/dev/null || sync
     fi ;;
 restore)
-    # Only runs on the first start of a freshly written image: wait for the first-boot data
-    # partition and /mnt/roms here instead of ordering the unit after them on every later boot.
+    # A missing card is not an empty settings copy. Leave the one-time marker absent so a
+    # later boot can restore it.
     if [ -z "${ROOT:-}" ]; then
-        marker=/var/lib/nibos/state/data-partition
-        i=0
-        while [ "$i" -lt 150 ] && [ -f "$marker" ] && [ "$(cat "$marker" 2>/dev/null)" != "done" ]; do
-            sleep 0.1
-            i=$((i + 1))
-        done
+        # Wait inside the restore service's start timeout, not before it starts.
+        systemctl start nibos-mount-cards.service
+        if ! mountpoint -q "$drive"; then
+            echo "settings-mirror: $drive is not mounted: settings not restored" >&2
+            exit 1
+        fi
     fi
     [ -d "$copy" ] || { echo "settings-mirror: no settings on the drive to put back"; exit 0; }
     # Made as the user, so what is made is theirs (a new home's own folders, ~/.config 0700,
