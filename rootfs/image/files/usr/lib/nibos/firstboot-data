@@ -6,12 +6,15 @@
 #
 #   factory -> creating (the partition) -> formatting -> done
 #
-# It never formats a partition that holds a file system it doesn't recognise as its own.
-# DISK and MARKER override the card and the marker (for testing on an image file).
+# It only formats after a successful probe finds no supported signature. A recognised
+# filesystem is preserved, including our own from an interrupted initialization.
+# DISK, MARKER and DATA_PROBE override the card, marker and read-only probe for image tests.
 set -eu
 marker=${MARKER:-/var/lib/nibos/state/data-partition}
 label=NIBOS-DATA
 partname=nibos-data
+probe=${DATA_PROBE:-/usr/lib/nibos/data-probe}
+fail() { echo "firstboot-data: $*" >&2; exit 1; }
 # On a live first boot, /var/lib/nibos/state may still be mounting (we don't block boot #2+
 # on RequiresMountsFor= in the unit). Wait briefly for the state partition mount when using
 # the default marker path.
@@ -21,66 +24,112 @@ if [ -z "${MARKER:-}" ]; then
         sleep 0.1
         i=$((i + 1))
     done
+    mountpoint -q /var/lib/nibos/state || fail "state partition unavailable"
 fi
-step=$(cat "$marker" 2>/dev/null || echo "done")
+# Read once and validate bytes, including NULs and extra lines. Unavailable or invalid
+# progress must fail the service, whose ExecStartPost publishes the completion marker.
+step=$(LC_ALL=C awk '
+    NR != 1 || $0 !~ /^(factory|creating|formatting|done)$/ { exit 1 }
+    { print }
+    END { if (NR != 1) exit 1 }
+' "$marker") || fail "invalid or unavailable progress marker"
 [ "$step" != "done" ] || exit 0
-set_step() { echo "$1" > "$marker.tmp" && sync "$marker.tmp" && mv "$marker.tmp" "$marker" && sync "$marker"; step=$1; }
+set_step() {
+    if printf '%s\n' "$1" > "$marker.tmp" && sync "$marker.tmp" &&
+        mv "$marker.tmp" "$marker" && sync "$marker" && sync "$(dirname "$marker")"; then
+        step=$1
+    else
+        fail "cannot save progress"
+    fi
+}
 
-disk=${DISK:-/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /)")}   # /dev/mmcblk0
-part() { lsblk -lnpo NAME,PARTLABEL "$disk" | awk -v n="$partname" '$2 == n { print $1 }'; }
+disk=${DISK:-}
+if [ -z "$disk" ]; then
+    root=$(findmnt -no SOURCE /) || fail "cannot locate root"
+    parent=$(lsblk -no PKNAME "$root") || fail "cannot locate card"
+    [ -n "$parent" ] || fail "root has no parent card"
+    disk=/dev/$parent
+fi
+part() {
+    entries=$(lsblk -lnpo NAME,PARTLABEL "$disk") || return 1
+    printf '%s\n' "$entries" | awk -v n="$partname" '
+        $2 == n { p = $1; count++ }
+        END { if (count > 1) exit 1; if (count == 1) print p }
+    '
+}
 
 if [ "$step" = factory ]; then
-    [ -z "$(part)" ] || { echo "firstboot-data: $disk already has a $partname partition: leaving it" >&2; set_step "done"; exit 0; }
+    p=$(part) || fail "cannot identify data partition"
+    [ -z "$p" ] || { echo "firstboot-data: $disk already has a $partname partition: leaving it" >&2; set_step "done"; exit 0; }
     set_step creating
 fi
 if [ "$step" = creating ]; then
-    if [ -z "$(part)" ]; then
+    p=$(part) || fail "cannot identify data partition"
+    if [ -z "$p" ]; then
         # The image's backup GPT is at the image's end; move it to the card's, then add the
         # partition over the rest of the card. It starts 8 MiB after the last partition: the
         # image file runs 1 MiB past that partition (its backup GPT, tools/assemble-image.sh),
         # so writing a newer image over the card later stops short of this partition and the
         # games and saves on it stay. The card is in use (the root is on it), so the kernel
         # isn't asked to read the whole table again, only to add the new partition.
+        table=$(sfdisk -d "$disk") || fail "cannot read partition table"
+        last=$(printf '%s\n' "$table" | sed -n 's/.*start= *\([0-9]*\), size= *\([0-9]*\).*/\1 \2/p' |
+            awk '{ e = $1 + $2; if (e > m) m = e } END { if (!m) exit 1; print m }') ||
+            fail "partition table has no usable extents"
         sfdisk -q --no-reread --relocate gpt-bak-std "$disk"
-        last=$(sfdisk -d "$disk" | sed -n 's/.*start= *\([0-9]*\), size= *\([0-9]*\).*/\1 \2/p' |
-            awk '{ e = $1 + $2; if (e > m) m = e } END { print m }')
         start=$(( (last + 16384 + 2047) / 2048 * 2048 ))
         echo "start=$start, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=$partname" |
             sfdisk -q --no-reread --no-tell-kernel --append "$disk"
         partx -a "$disk" 2>/dev/null || true
-        for _ in 1 2 3 4 5 6 7 8 9 10; do [ -n "$(part)" ] && [ -b "$(part)" ] && break; sleep 0.5; done
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+            p=$(part) || fail "cannot identify data partition"
+            [ -n "$p" ] && [ -b "$p" ] && break
+            sleep 0.5
+        done
     fi
-    [ -n "$(part)" ] || { echo "firstboot-data: couldn't make the partition" >&2; exit 1; }
-    # A card that had nibOS before and was written again: the image's table has no data
-    # partition, but the new one lands where the old one was (the same layout, and past the
-    # image's end), and that NIBOS-DATA (the games, the saves) is still there, whole. Keep it.
-    # Checked here, before "formatting" is written, so that only a format of ours that a power
-    # cut stopped is ever formatted again.
-    if [ "$(blkid -p -o value -s TYPE "$(part)" 2>/dev/null)" = exfat ] &&
-        [ "$(blkid -p -o value -s LABEL "$(part)" 2>/dev/null)" = "$label" ]; then
-        echo "firstboot-data: $(part) already holds $label (a card written again): keeping it"
-        set_step "done"
-        exit 0
-    fi
-    set_step formatting
+    [ -n "$p" ] || fail "couldn't make the partition"
+    # A reimaged card's retained filesystem must be identified before advancing the
+    # format state. A transient read error cannot grant permission to erase it.
+    found=$("$probe" "$p") || fail "cannot probe data partition"
+    case "$found" in
+        own|foreign)
+            echo "firstboot-data: $p already holds a filesystem: keeping it"
+            set_step "done"
+            exit 0 ;;
+        blank) set_step formatting ;;
+        *) fail "invalid probe result" ;;
+    esac
 fi
 if [ "$step" = formatting ]; then
-    p=$(part)
-    found=$(blkid -p -o value -s TYPE "$p" 2>/dev/null || true)
-    have=$(blkid -p -o value -s LABEL "$p" 2>/dev/null || true)
-    # Nothing there, or our own half-made exFAT from a format a power cut stopped.
-    if [ -n "$found" ] && ! { [ "$found" = exfat ] && [ "$have" = "$label" ]; }; then
-        echo "firstboot-data: $p holds a $found file system: not formatting it" >&2
-        set_step "done"
-        exit 0
-    fi
-    mkfs.exfat -q -L "$label" "$p"
+    p=$(part) || fail "cannot identify data partition"
+    [ -n "$p" ] || fail "data partition missing"
+    found=$("$probe" "$p") || fail "cannot probe data partition"
+    case "$found" in
+        foreign)
+            echo "firstboot-data: $p holds a foreign filesystem: keeping it" >&2
+            set_step "done"
+            exit 0 ;;
+        blank) mkfs.exfat -q -L "$label" "$p" ;;
+        own) : ;; # Resume directory setup without erasing an already formatted filesystem.
+        *) fail "invalid probe result" ;;
+    esac
     mnt=$(mktemp -d)
+    cleanup() {
+        # A signal can arrive after mount succeeds but before the next shell command.
+        # Inspect the mount itself rather than an in-memory success flag.
+        if mountpoint -q "$mnt"; then
+            umount "$mnt" || return 1
+        fi
+        rmdir "$mnt"
+    }
+    trap cleanup 0
+    trap 'exit 1' HUP INT TERM
     mount -t exfat "$p" "$mnt"
     mkdir -p "$mnt/Roms/NDS" "$mnt/Roms/GBA" "$mnt/Roms/GB" "$mnt/Roms/GBC" "$mnt/BIOS" \
         "$mnt/Saves" "$mnt/APPS" "$mnt/nibos/wifi"
     umount "$mnt"
     rmdir "$mnt"
+    trap - 0 HUP INT TERM
     set_step "done"
 fi
 echo "firstboot-data: $label ready"

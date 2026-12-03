@@ -204,8 +204,12 @@ in_vm bash -c "cd '$splash' && cargo build --release --quiet && mkdir -p out &&
     target/release/nibos-pspl out/boot.pspl pictures/logo.png >/dev/null &&
     target/release/nibos-pspl out/goodbye.pspl pictures/goodbye.png >/dev/null"
 
+# Probe errors must remain distinct from an unsigned partition on the first boot.
+data_probe=$NIBOS_ROOT/rootfs/data-probe
+in_vm bash -c "cd '$data_probe' && mkdir -p out && gcc -O2 -Wall -Wextra -Werror -o out/data-probe data-probe.c -lblkid"
+
 # The root.
-in_vm sudo IMAGE=1 HWPKG="${HWPKG:-}" NOFDK="$nofdk" SPLASH="$splash/target/release/nibos-splash" SPLASH_PICTURES="$splash/out" \
+in_vm sudo IMAGE=1 DATA_PROBE="$data_probe/out/data-probe" HWPKG="${HWPKG:-}" NOFDK="$nofdk" SPLASH="$splash/target/release/nibos-splash" SPLASH_PICTURES="$splash/out" \
     SPLASH_UNIT="$splash/nibos-goodbye.service" NETWORK_MODE=$network BOOTARGS="$bootargs" DOCS="$work/docs" ${dslot_env[@]+"${dslot_env[@]}"} \
     bash "$NIBOS_ROOT/rootfs/make-arch.sh"
 mv "$NIBOS_ROOT/rootfs/out/image-root.img" "$work/root.img"

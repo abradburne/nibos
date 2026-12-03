@@ -19,11 +19,13 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 tmp=$(mktemp -d)
 img=$tmp/card.img
 loop=
+overlay_state=
 cleanup() {
     machinectl terminate "nibos-test-$$" >/dev/null 2>&1 || true
     mountpoint -q "$tmp/ov" 2>/dev/null && umount "$tmp/ov"
     for m in "$tmp"/m-*; do mountpoint -q "$m" 2>/dev/null && umount "$m"; done
     [ -z "$loop" ] || losetup -d "$loop" 2>/dev/null || true
+    [ -z "$overlay_state" ] || rm -rf "$overlay_state"
     rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -61,6 +63,8 @@ check "sshd per connection reads the provisioned keys (no AuthorizedKeysFile of 
 check "sshd off until provisioned" '[ ! -e "$r/etc/systemd/system/sockets.target.wants/sshd.socket" ] && [ ! -e "$r/etc/systemd/system/multi-user.target.wants/sshd.service" ]'
 check "nibos-provision on" '[ -L "$r/etc/systemd/system/sysinit.target.wants/nibos-provision.service" ]'
 check "nibos-firstboot-data on" '[ -L "$r/etc/systemd/system/local-fs.target.wants/nibos-firstboot-data.service" ]'
+check "the first-boot read-only probe" '[ -x "$r/usr/lib/nibos/data-probe" ]'
+cp "$r/usr/lib/nibos/data-probe" "$tmp/data-probe"
 check "the provision program" '[ -x "$r/usr/bin/nibos-provision" ]'
 check "fstab: state and data" 'grep -q "PARTLABEL=nibos-state" "$r/etc/fstab" && grep -q "LABEL=NIBOS-DATA" "$r/etc/fstab"'
 check "the TF2 card is mounted by its slot, whatever its name" 'grep -q "^/dev/nibos-games-card  */mnt/ds  *auto " "$r/etc/fstab" && grep -q "mmcblk1" "$r/etc/udev/rules.d/70-nibos-games-card.rules" && ! grep -q "LABEL=DS" "$r/etc/fstab"'
@@ -116,7 +120,8 @@ r=$(mnt root "${loop}p3")
 check "a damaged copy: bad, named in the marker" 'run_rv "$r" | grep -q "not written correctly" && grep -qx "result=bad" "$tmp/rv-state/root-verified" && grep -q "^bad: ${victim#/}: FAILED" "$tmp/rv-state/root-verified"'
 check "a damaged copy: the notice for DSlot" '[ "$(head -n1 "$tmp/rv-run/notice/root-verify")" = "This card was not written correctly: write the image again with Raspberry Pi Imager or dd (docs/install.md)" ]'
 rm -f "$tmp/rv-run/notice/root-verify"
-check "a damaged copy: announced again without reading" '[ "$(run_rv "$r" | head -n1)" = "root-verify: already checked: bad" ] && [ -s "$tmp/rv-run/notice/root-verify" ]'
+# Drain the verifier's output so SIGPIPE cannot interrupt its notice publication.
+check "a damaged copy: announced again without reading" '[ "$(run_rv "$r" | sed -n "1p")" = "root-verify: already checked: bad" ] && [ -s "$tmp/rv-run/notice/root-verify" ]'
 umount "$r"
 
 echo "== NIBOS"
@@ -133,7 +138,7 @@ check "the state partition's top and ssh/ open to all (sshd reads keys as the us
 check "marker says factory" '[ "$(cat "$s/data-partition")" = factory ]'
 fb=$tmp/firstboot-data
 cp "$(dirname "$0")/../rootfs/image/files/usr/lib/nibos/firstboot-data" "$fb"
-run_fb() { MARKER="$s/data-partition" DISK="$loop" sh "$fb"; }
+run_fb() { DATA_PROBE="$tmp/data-probe" MARKER="$s/data-partition" DISK="$loop" sh "$fb"; }
 data_part() { lsblk -lnpo NAME,PARTLABEL "$loop" | awk '$2 == "nibos-data" { print $1 }'; }
 run_fb >/dev/null
 nodes
@@ -152,6 +157,16 @@ wipefs -qaf "$p6"
 echo formatting > "$s/data-partition"
 run_fb >/dev/null
 check "resumed from formatting" '[ "$(blkid -p -o value -s TYPE "$p6")" = exfat ]'
+
+# Directory initialization can be interrupted after formatting. Retrying must keep saves.
+d=$(mnt data "$p6" rw)
+echo retained > "$d/Saves/interrupted-save"
+umount "$d"
+echo formatting > "$s/data-partition"
+run_fb >/dev/null
+d=$(mnt data "$p6")
+check "formatting retry keeps an existing save" '[ "$(cat "$d/Saves/interrupted-save")" = retained ] && [ "$(cat "$s/data-partition")" = done ]'
+umount "$d"
 
 # A foreign file system where it would format: left alone.
 mkfs.ext4 -q -L someone-else "$p6"
@@ -200,11 +215,13 @@ echo "== the first boot and the next ones, in a container"
 # radios and no drivers to load, so this checks what starts the network, not Wi-Fi itself.
 r=$(mnt root "${loop}p3")
 s=$(mnt state "${loop}p5" rw)
-mkdir -p "$tmp/ov-up" "$tmp/ov-work" "$tmp/ov" "$tmp/roms"
-mount -t overlay overlay -o "lowerdir=$r,upperdir=$tmp/ov-up,workdir=$tmp/ov-work" "$tmp/ov"
+# The image can be on exFAT; overlay upper/work need a Linux filesystem.
+overlay_state=$(mktemp -d /var/tmp/nibos-test-overlay.XXXXXX)
+mkdir -p "$overlay_state/upper" "$overlay_state/work" "$tmp/ov" "$tmp/roms"
+mount -t overlay overlay -o "lowerdir=$r,upperdir=$overlay_state/upper,workdir=$overlay_state/work" "$tmp/ov"
 machine=nibos-test-$$
 boot() {
-    systemd-nspawn -q -D "$tmp/ov" --bind="$s:/var/lib/nibos/state" --bind="$tmp/roms:/mnt/roms" -b \
+    systemd-nspawn -q --private-network -D "$tmp/ov" --bind="$s:/var/lib/nibos/state" --bind="$tmp/roms:/mnt/roms" -b \
         --machine="$machine" >>"$tmp/boot.log" 2>&1 &
     local state=
     for _ in $(seq 60); do

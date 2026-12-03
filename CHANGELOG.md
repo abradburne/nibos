@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- First-boot data initialization stops on filesystem-probe errors or invalid progress instead
+  of formatting an uncertain target or permanently skipping setup. Retrying directory setup
+  preserves an already formatted `NIBOS-DATA` filesystem and its saves.
+
 ## 1.0.0-beta3
 
 - Power-off is reliable again. A power-off, including the timed one after a long sleep on battery,
