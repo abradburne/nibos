@@ -14,6 +14,7 @@ Conflicts=shutdown.target
 Type=oneshot
 ExecStart=/usr/lib/nibos/settings-mirror restore
 ExecStartPost=/bin/sh -c 'mkdir -p /var/lib/nibos && touch /var/lib/nibos/settings-restored'
+# Includes waiting for the early card mount as well as copying settings.
 TimeoutStartSec=30
 
 [Install]
