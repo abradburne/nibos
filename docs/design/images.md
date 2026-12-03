@@ -79,7 +79,10 @@ leaves the GPT in sectors 1-33 alone):
    play time and favourites (`~/.local/share/dslot`) in NIBOS-DATA's `nibos/settings/`, brought
    up to date every 10 minutes, before sleep and at power-off; on the first start after an image
    is written (no `/var/lib/nibos/settings-restored`, which an update keeps) it puts them back
-   before DSlot starts, never over a file the new system already has. The RetroAchievements
+   before DSlot starts, never over a file the new system already has. It waits for the early
+   card mount within the restore service's 30-second start deadline and leaves restoration
+   pending if the card is unavailable; saving is skipped until restoration is complete,
+   so it cannot replace the older copy first. The RetroAchievements
    token is left out (exFAT keeps no permissions, and the drive reads on any computer), so the
    player signs in again. A failure while copying the settings tree stops saving before the
    previous mirror is replaced. `make check` tests mixed failures and successful retry;

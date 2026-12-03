@@ -49,6 +49,30 @@ pre-sleep hook (the destination was absent before this cycle), and working Wi-Fi
 testing. No physical power-cut, freshly flashed card, or complete package/release build is
 qualified by these runs.
 
+## 2026-12-02: bounded settings mount wait
+
+RG DS+, same 64 GB TF1 card, charger connected, no game running. Image `1.0.0-beta2`
+(`4ab1661`), kernel `7.3.6-nibos-dirty`, DSlot `1.0.0beta2-1`, mesa-nibos `1:26.3.1-3`,
+nibos-hw `0.1.0-55`. Patch based on `2cb8642`; both affected runtime inputs were unchanged
+from beta 2. Three original boots were recorded earlier in the same session, followed by
+three boots with the final runtime files; restoration was already complete in all six.
+
+Method: the architectural-counter minus CLOCK_BOOTTIME and SPL bootstage method used by
+[`boot-ui.sh`](../boot-ui.sh), using a freestanding AArch64 syscall probe and read-only stash
+observations. Endpoint: DSlot's `first frame shown` journal marker, seconds from reset;
+these are software observations, not camera measurements.
+
+| Configuration | Run 1 | Run 2 | Run 3 | Median |
+|---|---|---|---|---|
+| Original | 3.126 | 3.198 | 3.179 | 3.179 |
+| Bounded settings mount wait | 3.204 | 3.133 | 3.158 | 3.158 |
+
+The ranges overlap. This sample is too small to distinguish a timing change or establish a
+latency bound for other cards. A separate reboot with restoration pending used the real data
+mount and an isolated destination: mount finished at 2.127 s, restoration at 3.900 s, DSlot
+started at 3.977 s (CLOCK_BOOTTIME). The sentinel was restored as UID 1000 and an existing
+destination value was retained. That probe did not rewrite the installed image.
+
 ## 2026-10-18: splash and skeleton
 
 Build: kernel v7.3-rc7 (`0fcb05b7`) and U-Boot v2026.10 with this repository's patches, `nibos-hw`

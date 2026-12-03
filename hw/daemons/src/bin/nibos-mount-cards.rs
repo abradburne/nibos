@@ -1,7 +1,8 @@
 //! nibos-mount-cards: mounts /mnt/roms (NIBOS-DATA / ROMS) and /mnt/ds (TF2 games card)
 //! directly from devtmpfs using sysfs uevent metadata, without waiting ~1.5 s for udev's
-//! coldplug and blkid symlinks. Falls back silently if a partition isn't recognised or an
-//! automount is configured in /etc/fstab (letting udev / systemd handle it as usual).
+//! coldplug and blkid symlinks. On the first boot of a downloadable image, `partx -a` may
+//! expose p6 without PARTNAME; probe only that candidate's exFAT label directly. Falls back
+//! silently if a partition isn't recognised or an automount is configured in /etc/fstab.
 
 use std::{
     ffi::CString,
@@ -58,6 +59,36 @@ fn read_uevent_val(dir: &Path, key: &str) -> Option<String> {
     text.lines()
         .find_map(|l| l.strip_prefix(&prefix))
         .map(str::to_owned)
+}
+
+fn blkid_is_nibos_data(output: &str) -> bool {
+    output.lines().any(|line| line == "TYPE=exfat")
+        && output.lines().any(|line| line == "LABEL=NIBOS-DATA")
+}
+
+fn is_nibos_data(dev: &str) -> bool {
+    Command::new("/usr/bin/blkid")
+        .args(["-p", "-o", "export", dev])
+        .output()
+        .ok()
+        .is_some_and(|result| {
+            result.status.success() && blkid_is_nibos_data(&String::from_utf8_lossy(&result.stdout))
+        })
+}
+
+fn roms_fstypes(
+    partname: &str,
+    partn: &str,
+    probe_p6: impl FnOnce() -> bool,
+) -> Option<&'static [&'static str]> {
+    match partname {
+        "nibos-data" => Some(&["exfat", "vfat"]),
+        "ROMS" => Some(&["vfat", "exfat"]),
+        // The kernel adds a partition with no name metadata when firstboot-data uses
+        // partx -a on the mounted root disk. Probe p6 directly, without udev coldplug.
+        "" if partn == "6" && probe_p6() => Some(&["exfat"]),
+        _ => None,
+    }
 }
 
 fn root_disk() -> Option<PathBuf> {
@@ -138,12 +169,11 @@ fn mount_roms() {
             continue;
         }
         let partname = read_uevent_val(&entry.path(), "PARTNAME").unwrap_or_default();
-        let fstypes: &[&str] = match partname.as_str() {
-            "nibos-data" => &["exfat", "vfat"],
-            "ROMS" => &["vfat", "exfat"],
-            _ => continue,
-        };
         let dev = format!("/dev/{name}");
+        let partn = read_uevent_val(&entry.path(), "PARTN").unwrap_or_default();
+        let Some(fstypes) = roms_fstypes(&partname, &partn, || is_nibos_data(&dev)) else {
+            continue;
+        };
         if Path::new(&dev).exists() && try_mount(&dev, "/mnt/roms", fstypes, &data) {
             return;
         }
@@ -194,4 +224,54 @@ fn mount_games_card() {
 fn main() {
     mount_roms();
     mount_games_card();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn firstboot_p6_without_partname_needs_an_exfat_nibos_label() {
+        assert_eq!(roms_fstypes("", "6", || true), Some(&["exfat"][..]));
+        assert_eq!(roms_fstypes("", "6", || false), None);
+        assert_eq!(roms_fstypes("", "5", || true), None);
+        assert_eq!(roms_fstypes("other", "6", || true), None);
+    }
+
+    #[test]
+    fn named_partitions_use_the_fast_path() {
+        assert_eq!(
+            roms_fstypes("nibos-data", "6", || panic!("unneeded probe")),
+            Some(&["exfat", "vfat"][..])
+        );
+        assert_eq!(
+            roms_fstypes("ROMS", "7", || panic!("unneeded probe")),
+            Some(&["vfat", "exfat"][..])
+        );
+    }
+
+    #[test]
+    fn blkid_probe_requires_both_type_and_label() {
+        assert!(blkid_is_nibos_data(
+            "DEVNAME=x\nTYPE=exfat\nLABEL=NIBOS-DATA\n"
+        ));
+        assert!(!blkid_is_nibos_data("TYPE=vfat\nLABEL=NIBOS-DATA\n"));
+        assert!(!blkid_is_nibos_data("TYPE=exfat\nLABEL=GAMES\n"));
+        assert!(!blkid_is_nibos_data("TYPE=exfat\n"));
+    }
+
+    #[test]
+    fn optional_real_exfat_probe() {
+        let Some(image) = std::env::var_os("NIBOS_TEST_EXFAT_IMAGE") else {
+            return;
+        };
+        let image = PathBuf::from(image);
+        assert_eq!(
+            roms_fstypes("", "6", || is_nibos_data(&image.to_string_lossy())),
+            Some(&["exfat"][..])
+        );
+        if let Some(other) = std::env::var_os("NIBOS_TEST_OTHER_EXFAT_IMAGE") {
+            assert!(!is_nibos_data(&PathBuf::from(other).to_string_lossy()));
+        }
+    }
 }
