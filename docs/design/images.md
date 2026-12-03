@@ -86,6 +86,27 @@ leaves the GPT in sectors 1-33 alone):
    token is left out (exFAT keeps no permissions, and the drive reads on any computer), so the
    player signs in again. A failure while copying the settings tree stops saving before the
    previous mirror is replaced. `make check` tests mixed failures and successful retry;
+   Save and restore hold a shared nonblocking lock at `nibos/.settings.lock`, outside the
+   generation directories. A busy operation fails promptly; the sleep hook still proceeds.
+   A non-directory or symlink at any generation name fails without discarding it or
+   acknowledging an empty restore. A save flushes `settings.new` before renaming `settings` to `settings.old`, then publishes
+   the new directory and flushes again before removing the old one. When the canonical name
+   is missing, the next save or restore recovers `settings.old`; a lone `settings.new` is
+   uncommitted and cannot acknowledge a successful restore. With no committed copy, restore
+   stays pending: retain that staging directory for inspection or back it up and remove it to
+   permit a clean start on the next boot. To discard all retained settings intentionally,
+   remove `settings`, `settings.old` and `settings.new` with the card offline, after backing
+   up anything needed. Keep the lock file in place.
+   Restore stages files under `~/.local/state/nibos/settings-restore`, outside the mirrored
+   directories, and uses a hard link to publish each complete file without replacing an
+   existing name. Existing settings win. A destination on a different filesystem or an
+   existing directory symlink fails safely and remains pending; the normal home is ext4.
+   This includes a symlink at the top-level `.config` or DSlot directory, which the old
+   recursive copy could follow. Such redirected homes need a separate compatibility design.
+   Interrupted staging is reused or removed on retry, without deleting unrelated hidden
+   files. Process-kill regression tests check recovery; physical power-cut durability still
+   requires separate hardware qualification. Applications can change settings during a save;
+   this is a recoverable copy, not a point-in-time snapshot of all running applications.
    test-image checks the copy, the token's absence and the putting back.
 2. **`provision.toml`.** `nibos-provision` (at every boot, before the network, SSH and the
    console) reads `NIBOS/provision.toml` if it exists. It checks it strictly (unknown keys,
