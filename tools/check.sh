@@ -79,6 +79,10 @@ PY
         PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -q -s kernel -p 'test_*.py'
         echo "python: unit tests pass"
     fi
+    if [ "$(uname -s)" = Linux ]; then
+        PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -q -s tools -p test_firstboot_data.py
+        echo "python: first-boot format authority passes"
+    fi
 }
 
 # The names every board.sh and soc.sh must set: what the build and install

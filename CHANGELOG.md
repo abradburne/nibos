@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- First-boot data initialization stops on filesystem-probe errors or invalid progress instead
+  of formatting an uncertain target or permanently skipping setup. Retrying directory setup
+  preserves an already formatted `NIBOS-DATA` filesystem and its saves.
 - Mount NIBOS-DATA on an image's first boot when the newly added data partition has no kernel
   partition name yet.
 - A failed settings copy leaves the previous mirror intact, including when later files in
