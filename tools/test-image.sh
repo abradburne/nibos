@@ -221,7 +221,9 @@ mkdir -p "$overlay_state/upper" "$overlay_state/work" "$tmp/ov" "$tmp/roms"
 mount -t overlay overlay -o "lowerdir=$r,upperdir=$overlay_state/upper,workdir=$overlay_state/work" "$tmp/ov"
 machine=nibos-test-$$
 boot() {
-    systemd-nspawn -q --private-network -D "$tmp/ov" --bind="$s:/var/lib/nibos/state" --bind="$tmp/roms:/mnt/roms" -b \
+    local roms=()
+    [ "${1:-}" = no-roms ] || roms=(--bind="$tmp/roms:/mnt/roms")
+    systemd-nspawn -q --private-network -D "$tmp/ov" --bind="$s:/var/lib/nibos/state" "${roms[@]}" -b \
         --machine="$machine" >>"$tmp/boot.log" 2>&1 &
     local state=
     for _ in $(seq 60); do
@@ -294,8 +296,50 @@ check "the logs on the card at power-off" 'grep -qs "^nibOS: .*(now)" "$tmp"/rom
 m=$tmp/roms/nibos/settings
 check "the settings copied to NIBOS-DATA at power-off, the sign-in left out" '[ "$(cat "$m/config/dslot/settings.toml" 2>/dev/null)" = "[system]" ] && [ "$(cat "$m/dslot/stats.tsv" 2>/dev/null)" = stats ] && [ ! -e "$m/config/dslot/retroachievements.token" ]'
 rm -rf "$tmp/ov$h/.config/dslot" "$tmp/ov$h/.local/share/dslot" "$tmp/ov/var/lib/nibos/settings-restored"
+# If the mount misses first boot, the old copy still exists on the card. Do not mark it
+# restored from an empty mountpoint; the next boot can then recover it.
+# Mask the fstab fallback during the unavailable-card boot.
+ln -s /dev/null "$tmp/ov/etc/systemd/system/mnt-roms.mount"
+boot no-roms
+check "a card not mounted: settings restoration stays pending" '[ ! -e "$tmp/ov/var/lib/nibos/settings-restored" ] && [ ! -e "$tmp/ov$h/.config/dslot/settings.toml" ] && journalctl -M "$machine" -u nibos-settings-restore.service -o cat --no-pager 2>/dev/null | grep "not mounted: settings not restored" >/dev/null'
+in_machine /usr/lib/nibos/settings-mirror save
+check "a card not mounted: saving does not write into the empty mountpoint" '[ ! -e "$tmp/ov/mnt/roms/nibos/settings" ]'
+halt
+# A stalled helper must not keep the UI waiting beyond restoration's deadline.
+dropin=$tmp/ov/etc/systemd/system/nibos-mount-cards.service.d
+mkdir -p "$dropin"
+printf '[Service]\nExecStart=\nExecStart=/usr/bin/sleep 45\n' > "$dropin/test-delay.conf"
+# A container has no virtual console. Observe a real dependent job instead.
+cat > "$tmp/ov/etc/systemd/system/nibos-test-restore-dependent.service" <<'UNIT'
+[Unit]
+DefaultDependencies=no
+After=nibos-settings-restore.service
+[Service]
+Type=oneshot
+# Keep the first result: a later start transaction can retry a failed restore.
+ExecStart=/bin/sh -c 'if [ ! -e /var/lib/nibos/test-restore-result ]; then systemctl show -p Result --value nibos-settings-restore.service > /var/lib/nibos/test-restore-result; systemctl show -p ExecMainStartTimestampMonotonic --value nibos-test-restore-dependent.service > /var/lib/nibos/test-restore-start; fi'
+UNIT
+ln -s ../nibos-test-restore-dependent.service "$tmp/ov/etc/systemd/system/sysinit.target.wants/nibos-test-restore-dependent.service"
+boot no-roms
+# Compare completed timestamps, independently of radio/startup timing and of success.
+for _ in $(seq 60); do
+    [ -e "$tmp/ov/var/lib/nibos/test-restore-start" ] && \
+        [ "$(systemctl -M "$machine" show -p ExecMainExitTimestampMonotonic --value nibos-mount-cards.service)" -gt 0 ] && break
+    sleep 1
+done
+check "a stalled card mount: restore times out pending and releases a dependent service" '[ ! -e "$tmp/ov/var/lib/nibos/settings-restored" ] && [ "$(cat "$tmp/ov/var/lib/nibos/test-restore-result")" = timeout ] && [ "$(systemctl -M "$machine" show -p Result --value nibos-test-restore-dependent.service)" = success ] && [ "$(cat "$tmp/ov/var/lib/nibos/test-restore-start")" -gt 0 ] && [ "$(cat "$tmp/ov/var/lib/nibos/test-restore-start")" -lt "$(systemctl -M "$machine" show -p ExecMainExitTimestampMonotonic --value nibos-mount-cards.service)" ]'
+halt
+rm "$dropin/test-delay.conf" "$tmp/ov/etc/systemd/system/mnt-roms.mount" \
+    "$tmp/ov/etc/systemd/system/nibos-test-restore-dependent.service" \
+    "$tmp/ov/etc/systemd/system/sysinit.target.wants/nibos-test-restore-dependent.service" \
+    "$tmp/ov/var/lib/nibos/test-restore-result" "$tmp/ov/var/lib/nibos/test-restore-start"
 boot
 check "a card written again: the settings put back, the user's, before DSlot" '[ "$(cat "$tmp/ov$h/.config/dslot/settings.toml" 2>/dev/null)" = "[system]" ] && [ "$(cat "$tmp/ov$h/.local/share/dslot/stats.tsv" 2>/dev/null)" = stats ] && [ "$(stat -c %u "$tmp/ov$h/.config/dslot/settings.toml")" = 1000 ] && [ -e "$tmp/ov/var/lib/nibos/settings-restored" ] && [ "$(systemctl -M "$machine" show -p Result --value nibos-settings-restore.service)" = success ]'
+echo changed > "$tmp/ov$h/.config/dslot/settings.toml"
+rm "$tmp/ov/var/lib/nibos/settings-restored"
+in_machine /usr/lib/nibos/settings-mirror save
+check "restoration pending: saving does not replace the older copy" '[ "$(cat "$m/config/dslot/settings.toml")" = "[system]" ]'
+touch "$tmp/ov/var/lib/nibos/settings-restored"
 halt
 # A radio left on (what systemd-rfkill saves for an unblocked radio) brings the network up at
 # the next boot; left off, it doesn't. The radios' own state is systemd-rfkill's to put back.
