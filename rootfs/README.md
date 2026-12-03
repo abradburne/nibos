@@ -48,8 +48,10 @@ bootloader, is in [docs/building.md](../docs/building.md).
   and polkit let wheel through without one, and tty1 logs in by itself. An image's user is
   `nibos` on host `nibos`, with no keys, no password and SSH off until `provision.toml` sets
   them; root has no SSH login.
-- `/mnt/roms`: the card's ROMS partition (NIBOS-DATA on an image), mounted on first use (an
-  automount, so it isn't on the boot path).
+- `/mnt/roms`: the card's ROMS partition (NIBOS-DATA on an image). A development card mounts it
+  on first use; an image mounts it directly during boot. On an image's first boot, the partition
+  may have no name in the kernel event after `partx -a`, so the mount service checks partition 6
+  for the NIBOS-DATA exFAT label.
 - Three small units of its own ([`files/`](files/)): `nibos-wifi-import` copies Wi-Fi networks from
   `ROMS/nibos/wifi/` into iwd at every start; `nibos-bootlog` leaves each start's kernel
   log and journal on `ROMS/nibos/log/` (the last 10); `nibos-growfs` grows the file system

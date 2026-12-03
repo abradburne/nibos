@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Mount NIBOS-DATA on an image's first boot when the newly added data partition has no kernel
+  partition name yet.
+
 ## 1.0.0-beta3
 
 - Power-off is reliable again. A power-off, including the timed one after a long sleep on battery,
