@@ -74,6 +74,7 @@ for f in sys.argv[1:]:
     ast.parse(open(f).read(), f)
 PY
     echo "python: ${#files[@]} files parse"
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -q -s tools -p 'test_settings_mirror.py'
     if [ -d kernel ]; then
         PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -q -s kernel -p 'test_*.py'
         echo "python: unit tests pass"
