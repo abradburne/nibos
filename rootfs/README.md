@@ -17,6 +17,7 @@ It is the dev system and the base the boot UI goes on.
 | [`mesa/`](mesa/README.md) | Mesa with only Panfrost and no LLVM |
 | [`safe-mode/`](safe-mode/README.md) | DSlot's restarts and the safe mode when it keeps failing |
 | [`portmaster/`](portmaster/README.md) | PortMaster as a nibOS platform, downloaded on request |
+| [`pocket-native/`](pocket-native/PKGBUILD) | Pocket Native, which plays Nintendo 3DS games rebuilt for the handheld, from nibOS's fork: the `pocket-native` package for DSlot's 3DS page |
 | [`no-fdk-aac/`](no-fdk-aac/README.md) | A stand-in for `libfdk-aac`, so the images don't carry it |
 | [`image/`](image/) | What only a downloadable image has: `provision.toml`'s example and service, the data partition's first boot, the state partition's links, SSH by key from `provision.toml`, the `NOTICE` template |
 | [`roms-early/`](roms-early/nibos-roms-early.service) | An early ROMS mount, measured and not used |
