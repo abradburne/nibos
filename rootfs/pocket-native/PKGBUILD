@@ -8,7 +8,10 @@
 # the game writes in its saves folder, a save and a clean exit on SIGTERM, Reset restarting it
 # in place); frame pacing that holds 60 on the RG DS+'s panels; 60 pictures a second at 1x as
 # the start on A55 handhelds; a mesh out of one screen's view no longer left out of the
-# other's (Kirby: Triple Deluxe's title flickered). The package is the player only: games are built on a computer
+# other's (Kirby: Triple Deluxe's title flickered); and, with its `nibos` feature, the pause
+# menu nibOS's other emulators show (nibkit's, on the touch screen: the Back key opens it, a
+# tap of Menu asks and then leaves the game, waiting for a save still being written), with the
+# bottom screen at the top one's pixel size as a setting. The package is the player only: games are built on a computer
 # with Pocket Native's kit (the device is too small to build them) and copied to Roms/3DS.
 #
 # Pocket Native's logos are not under its MIT licence and are for its author's own releases:
@@ -30,8 +33,9 @@ pkgrel=1
 pkgdesc="Pocket Native: Nintendo 3DS games rebuilt for the handheld, for DSlot's 3DS page"
 url="https://github.com/abradburne/pocket-native"
 arch=(aarch64)
-# Pocket Native and the Rust crates it links MIT and compatible (THIRD_PARTY_LICENSES.txt);
-# its menu's font OFL-1.1; nibOS's DSlot description GPL-3.0-or-later.
+# Pocket Native and the Rust crates it links MIT and compatible (THIRD_PARTY_LICENSES.txt),
+# nibkit (MIT) among them; its menu's font and nibkit's OFL-1.1; nibOS's DSlot description
+# GPL-3.0-or-later.
 license=("MIT AND OFL-1.1 AND GPL-3.0-or-later")
 depends=(mesa alsa-lib)
 makedepends=(cargo gcc python)   # python: the linked crates' licences (tools/third_party.py)
@@ -58,13 +62,17 @@ prepare() {
 
 build() {
     cd "$srcdir/pocket-native"
-    cargo build --release --frozen -p pocket-native --no-default-features
-    python3 tools/third_party.py "$srcdir/THIRD_PARTY_LICENSES.txt" >/dev/null
+    cargo build --release --frozen -p pocket-native --no-default-features --features nibos
+    THIRD_PARTY_FEATURES=pocket-native/nibos python3 tools/third_party.py \
+        "$srcdir/THIRD_PARTY_LICENSES.txt" >/dev/null
 }
 
 check() {
     # No logo in the program: its picture is 5 bytes when left out.
     ! grep -q "assets/logo" "$srcdir/pocket-native/target/release/pocket-native.d"
+    # nibkit and the licence of the face it embeds are in the licences shipped.
+    grep -q "^== nibkit " "$srcdir/THIRD_PARTY_LICENSES.txt"
+    grep -q "Roboto Condensed" "$srcdir/THIRD_PARTY_LICENSES.txt"
 }
 
 package() {
@@ -85,8 +93,9 @@ package() {
     printf '%s\n' \
         "Pocket Native (https://github.com/whovian64/pocket-native), as nibOS builds it from its" \
         "fork (branch nibos): MIT (LICENSE), with the credits its authors ask for (CREDITS.md)." \
-        "The Rust crates linked into it: THIRD_PARTY_LICENSES.txt. Its menu's font: SIL Open Font" \
-        "License 1.1 (OFL.txt). Pocket Native's logos are not under the MIT licence and are not" \
+        "The Rust crates linked into it: THIRD_PARTY_LICENSES.txt, where nibkit's entry has the" \
+        "licence of Roboto Condensed, the pause menu's face (SIL Open Font License 1.1). Its own" \
+        "menu's font: SIL Open Font License 1.1 (OFL.txt). Pocket Native's logos are not under the MIT licence and are not" \
         "in this package. nibOS's DSlot description of it: GPL-3.0-or-later (LICENSE.nibos)." \
         > "$lic/README.txt"
 }
