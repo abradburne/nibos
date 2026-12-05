@@ -2,19 +2,22 @@
 # Nintendo 3DS games rebuilt as programs for the handheld, for DSlot's Nintendo 3DS page on
 # nibOS.
 #
-# Built from nibOS's fork (branch nibos, on Pocket Native 0.6.6), which adds: nibOS's gamepad;
+# Built from nibOS's fork, https://github.com/abradburne/pocket-native (branch nibos, on
+# Pocket Native 0.6.6), which adds: nibOS's gamepad;
 # `pocket-native --saves <folder> <game folder>/game.3ds`, the launch DSlot makes (everything
 # the game writes in its saves folder, a save and a clean exit on SIGTERM, Reset restarting it
 # in place); frame pacing that holds 60 on the RG DS+'s panels; 60 pictures a second at 1x as
-# the start on A55 handhelds. The package is the player only: games are built on a computer
+# the start on A55 handhelds; a mesh out of one screen's view no longer left out of the
+# other's (Kirby: Triple Deluxe's title flickered). The package is the player only: games are built on a computer
 # with Pocket Native's kit (the device is too small to build them) and copied to Roms/3DS.
 #
 # Pocket Native's logos are not under its MIT licence and are for its author's own releases:
 # this build leaves them out (--no-default-features: no `logo`), and installs none.
 #
-# The fork is not published yet, so the source is a checkout: POCKET_NATIVE names it. On
-# nibOS's build machine:
+# The source is a checkout of the fork's nibos branch, which POCKET_NATIVE names. On nibOS's
+# build machine:
 #
+#   git clone -b nibos https://github.com/abradburne/pocket-native
 #   cd rootfs/pocket-native && POCKET_NATIVE=/path/to/pocket-native PKGDEST="$PWD/out" \
 #       BUILDDIR="$HOME/makepkg-build" makepkg -f --nodeps
 
@@ -25,7 +28,7 @@ pkgname=pocket-native
 pkgver=0.6.6.r647.g312160d
 pkgrel=1
 pkgdesc="Pocket Native: Nintendo 3DS games rebuilt for the handheld, for DSlot's 3DS page"
-url="https://github.com/whovian64/pocket-native"
+url="https://github.com/abradburne/pocket-native"
 arch=(aarch64)
 # Pocket Native and the Rust crates it links MIT and compatible (THIRD_PARTY_LICENSES.txt);
 # its menu's font OFL-1.1; nibOS's DSlot description GPL-3.0-or-later.
