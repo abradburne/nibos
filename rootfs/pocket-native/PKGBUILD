@@ -1,0 +1,89 @@
+# pocket-native: Pocket Native (https://github.com/whovian64/pocket-native), which plays
+# Nintendo 3DS games rebuilt as programs for the handheld, for DSlot's Nintendo 3DS page on
+# nibOS.
+#
+# Built from nibOS's fork (branch nibos, on Pocket Native 0.6.6), which adds: nibOS's gamepad;
+# `pocket-native --saves <folder> <game folder>/game.3ds`, the launch DSlot makes (everything
+# the game writes in its saves folder, a save and a clean exit on SIGTERM, Reset restarting it
+# in place); frame pacing that holds 60 on the RG DS+'s panels; 60 pictures a second at 1x as
+# the start on A55 handhelds. The package is the player only: games are built on a computer
+# with Pocket Native's kit (the device is too small to build them) and copied to Roms/3DS.
+#
+# Pocket Native's logos are not under its MIT licence and are for its author's own releases:
+# this build leaves them out (--no-default-features: no `logo`), and installs none.
+#
+# The fork is not published yet, so the source is a checkout: POCKET_NATIVE names it. On
+# nibOS's build machine:
+#
+#   cd rootfs/pocket-native && POCKET_NATIVE=/path/to/pocket-native PKGDEST="$PWD/out" \
+#       BUILDDIR="$HOME/makepkg-build" makepkg -f --nodeps
+
+NIBOS_ROOT=$(cd "$startdir/../.." && pwd)
+_src=$(cd "${POCKET_NATIVE:?POCKET_NATIVE: the checkout of the fork to build}" && pwd)
+
+pkgname=pocket-native
+pkgver=0.6.6.r647.g312160d
+pkgrel=1
+pkgdesc="Pocket Native: Nintendo 3DS games rebuilt for the handheld, for DSlot's 3DS page"
+url="https://github.com/whovian64/pocket-native"
+arch=(aarch64)
+# Pocket Native and the Rust crates it links MIT and compatible (THIRD_PARTY_LICENSES.txt);
+# its menu's font OFL-1.1; nibOS's DSlot description GPL-3.0-or-later.
+license=("MIT AND OFL-1.1 AND GPL-3.0-or-later")
+depends=(mesa alsa-lib)
+makedepends=(cargo gcc python)   # python: the linked crates' licences (tools/third_party.py)
+optdepends=('dslot: the Nintendo 3DS page that starts its games')
+
+pkgver() {
+    local v
+    v=$(sed -n 's/^version = "\(.*\)"/\1/p' "$_src/Cargo.toml" | head -1)
+    printf '%s.r%s.g%s' "$v" "$(git -C "$_src" rev-list --count HEAD)" \
+        "$(git -C "$_src" rev-parse --short HEAD)"
+}
+
+prepare() {
+    rm -rf "$srcdir/pocket-native"
+    mkdir -p "$srcdir/pocket-native"
+    # Not assets/logo: the build doesn't read it, and the package must not carry it.
+    cp -r "$_src"/{Cargo.toml,Cargo.lock,rust-toolchain.toml,LICENSE,CREDITS.md,engine,frontend,recompiler,kit,android,tools,titles} \
+        "$srcdir/pocket-native/"
+    mkdir -p "$srcdir/pocket-native/assets"
+    cp -r "$_src/assets/fonts" "$srcdir/pocket-native/assets/"
+    cd "$srcdir/pocket-native"
+    cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
+}
+
+build() {
+    cd "$srcdir/pocket-native"
+    cargo build --release --frozen -p pocket-native --no-default-features
+    python3 tools/third_party.py "$srcdir/THIRD_PARTY_LICENSES.txt" >/dev/null
+}
+
+check() {
+    # No logo in the program: its picture is 5 bytes when left out.
+    ! grep -q "assets/logo" "$srcdir/pocket-native/target/release/pocket-native.d"
+}
+
+package() {
+    local src="$srcdir/pocket-native"
+    install -Dm755 "$src/target/release/pocket-native" "$pkgdir/usr/bin/pocket-native"
+    # What Pocket Native knows of each game it has been tried with (POCKET_NATIVE_TITLES).
+    mkdir -p "$pkgdir/usr/share/pocket-native"
+    cp -r "$src/titles" "$pkgdir/usr/share/pocket-native/titles"
+    install -Dm644 "$startdir/files/usr/share/dslot/emulators/pocket-native.toml" \
+        "$pkgdir/usr/share/dslot/emulators/pocket-native.toml"
+
+    local lic="$pkgdir/usr/share/licenses/$pkgname"
+    install -Dm644 "$src/LICENSE" "$lic/LICENSE"
+    install -Dm644 "$src/CREDITS.md" "$lic/CREDITS.md"
+    install -Dm644 "$src/assets/fonts/OFL.txt" "$lic/OFL.txt"
+    install -Dm644 "$srcdir/THIRD_PARTY_LICENSES.txt" "$lic/THIRD_PARTY_LICENSES.txt"
+    install -Dm644 "$NIBOS_ROOT/LICENSE" "$lic/LICENSE.nibos"
+    printf '%s\n' \
+        "Pocket Native (https://github.com/whovian64/pocket-native), as nibOS builds it from its" \
+        "fork (branch nibos): MIT (LICENSE), with the credits its authors ask for (CREDITS.md)." \
+        "The Rust crates linked into it: THIRD_PARTY_LICENSES.txt. Its menu's font: SIL Open Font" \
+        "License 1.1 (OFL.txt). Pocket Native's logos are not under the MIT licence and are not" \
+        "in this package. nibOS's DSlot description of it: GPL-3.0-or-later (LICENSE.nibos)." \
+        > "$lic/README.txt"
+}

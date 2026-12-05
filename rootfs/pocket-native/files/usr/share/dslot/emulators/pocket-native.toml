@@ -1,0 +1,14 @@
+# Pocket Native (https://github.com/whovian64/pocket-native), for DSlot's Nintendo 3DS page
+# (rootfs/pocket-native in nibOS): 3DS games rebuilt as programs for the handheld, not emulated.
+# A game is a folder in Roms/3DS that Pocket Native's kit built on a computer: game.3ds and
+# title.so, with the game's shaders beside them. The ROM alone is not listed.
+#
+# --saves is nibOS's addition: the game's saves, settings, shader list and log go in its saves
+# folder (Saves/3DS/<folder>/), both panels are used, and Pocket Native saves and quits when
+# DSlot asks it to. Its own menu (the Menu button) has the picture's size, the frame cap and
+# the screens' layout.
+name = "Pocket Native"
+priority = 100
+
+[systems]
+3DS = ["/usr/bin/pocket-native", "--saves", "{saves}", "{rom}"]
