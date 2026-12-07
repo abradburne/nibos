@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **GBA DS 1.8** (from 1.5): 97 games with a second screen instead of 51, among them the
+  Pokémon FireRed, LeafGreen, Ruby, Sapphire and Emerald, Final Fantasy I & II and IV, the two
+  Kirbys, Mario Pinball Land, WarioWare: Twisted! and Grand Theft Auto Advance, and more
+  releases of the games it had (DSlot's GBA DS page lists them once DSlot knows their codes).
+  GBA DS's own changes: a slightly faster mGBA, a Faster CPU setting for games that ran slowly
+  on a GBA, Game Boy Player rumble, and many second-screen fixes (GBA DS's changelog). nibOS's
+  pause menu, Back and Menu work as before (`rootfs/gba-ds`).
 - Mount NIBOS-DATA on an image's first boot when the newly added data partition has no kernel
   partition name yet.
 - A failed settings copy leaves the previous mirror intact, including when later files in

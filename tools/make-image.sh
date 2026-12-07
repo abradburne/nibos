@@ -75,9 +75,10 @@ if [ "$edition" = dslot ]; then
   PCSX ReARMed: their licences are in the package list below.
 - inktick (Game & Watch, a preview) at $(commit "${INKTICK_SRC:-$parent/inktick}"): MIT OR Apache-2.0.
 - Roboto Condensed (in DSlot and the emulators' menus): SIL OFL 1.1.
-- GBA DS 1.5 (GBA games with a second screen), built from nibOS's fork (abradburne/gba-ds,
-  branch nibos): GPL-3.0-only, with libmgba (MPL-2.0), rcheevos (MIT) and nibkit's menu (MIT)
-  linked in and the Jost font (OFL 1.1); nibOS's launcher for it GPL-3.0-or-later. Its source,
+- GBA DS 1.8 (GBA games with a second screen), built from nibOS's fork (abradburne/gba-ds,
+  branch nibos): GPL-3.0-only, with libmgba (MPL-2.0, with GBA DS's speed patches), rcheevos,
+  rzstd, mGBA's upscaling shaders, Wayland's protocol code and nibkit's menu (MIT) and libwebp's
+  decoder (BSD-3-Clause) linked in, and the Jost and Noto Sans fonts (OFL 1.1); nibOS's launcher for it GPL-3.0-or-later. Its source,
   and mGBA's, are in the source release.
 - nibOS's PortMaster package: portmaster-get and the launchers (GPL-3.0-or-later) and the
   nibOS profile (MIT). PortMaster is downloaded on request from github.com/PortsMaster; not
