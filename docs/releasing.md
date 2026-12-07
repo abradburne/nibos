@@ -13,13 +13,28 @@ source offer are built from.
 
 ## 1. The trees
 
-1. Everything for the release is committed in each tree the images are built from, and pushed
+1. **The emulators are up to date with their upstreams.** Before every release, run
+   `tools/check-upstream.sh`. It compares every pinned source the DSlot edition builds with its
+   upstream (the libretro cores in `nibcase-public`, gba-ds and its mGBA, the DSperate pin,
+   Mesa, PortMaster, Pocket Native) and lists those that have moved on, with a link to what
+   changed. For each one `BEHIND`, read what changed and take it unless it is risky for this
+   release (a beta is fix-only: a large rewrite can wait for the next one; say so in the
+   release notes' known issues if it fixes something players hit). Take it in the **public**
+   tree the release is built from, then check it on the device, the old build against the new:
+   for a core, `nibcase-test --bench CORE ROM --frames N --state-check --frame PNG` from boot
+   and again with `--press` into gameplay, comparing the cost per frame and the video and audio
+   hashes (nibcase-public's `docs/validation.md` keeps the results). Commit the pin and the
+   results together. Then run the check again: it should list only what you chose to leave.
+   DSlot, nibcase, inkdot and inktick are built from their checkouts, so they are whatever is
+   committed (step 2); DSperate's pin must also be moved past any packaging commit that should
+   ship (0.1.0-beta1 lost its `[achievements]` to a pin left behind).
+2. Everything for the release is committed in each tree the images are built from, and pushed
    where it has a remote (the source offer names those commits).
-2. `CHANGELOG.md`: the `## Unreleased` section becomes `## <version>`. Commit it. The section
+3. `CHANGELOG.md`: the `## Unreleased` section becomes `## <version>`. Commit it. The section
    is also the release's **What's new** on the device: `tools/make-image.sh` writes it, as
    plain text (`tools/whats-new.py`), to `/usr/share/nibos/whats-new.txt`, which DSlot's System
    → Help shows. Nothing is copied by hand, so write it to be read on the touch screen.
-3. Tag it, annotated: `git tag -a v<version> -m "nibOS <version>: <one line>"`. The images are
+4. Tag it, annotated: `git tag -a v<version> -m "nibOS <version>: <one line>"`. The images are
    stamped with this commit (`NIBOS_BUILD`), and the script refuses a tag that isn't at HEAD.
 
 ## 2. The build
