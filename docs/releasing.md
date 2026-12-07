@@ -15,8 +15,9 @@ source offer are built from.
 
 1. **The emulators are up to date with their upstreams.** Before every release, run
    `tools/check-upstream.sh`. It compares every pinned source the DSlot edition builds with its
-   upstream (the libretro cores in `nibcase-public`, gba-ds and its mGBA, the DSperate pin,
-   Mesa, PortMaster, Pocket Native) and lists those that have moved on, with a link to what
+   upstream (the libretro cores in `nibcase-public`, gba-ds, the DSperate pin, Mesa,
+   PortMaster, Pocket Native; nibOS's forks against the branch the release builds, mGBA
+   against the commit GBA DS pins, since it moves only with GBA DS) and lists those that have moved on, with a link to what
    changed. For each one `BEHIND`, read what changed and take it unless it is risky for this
    release (a beta is fix-only: a large rewrite can wait for the next one; say so in the
    release notes' known issues if it fixes something players hit). Take it in the **public**
