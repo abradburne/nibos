@@ -20,8 +20,8 @@
 NIBOS_ROOT=$(cd "$startdir/../.." && pwd)
 
 pkgname=gba-ds
-_commit=63b5635e54ac2c8cc2228963dfd037e175274d09
-pkgver=1.8.r3.g63b5635
+_commit=a86481aee8e233454b210ffe46e51f08546b9f7e
+pkgver=1.8.r4.ga86481a
 pkgrel=1
 pkgdesc="GBA DS: Game Boy Advance games with their map or status screen on the second screen"
 url="https://github.com/abradburne/gba-ds"
@@ -39,7 +39,7 @@ optdepends=('dslot: the GBA DS page that starts its games'
 _mgba=143adf5aa2a60c6036810b0cd72445e13d74b0e6
 source=("gba-ds-$_commit.tar.gz::$url/archive/$_commit.tar.gz"
         "mgba-$_mgba.tar.gz::https://github.com/mgba-emu/mgba/archive/$_mgba.tar.gz")
-sha256sums=('5e10c23606d79fb1b1cf24d2fdc11c206c9dffc996d983fe373569ffc754c326'
+sha256sums=('6d3e21a00e127c77ee92f75343bff89836c0591ecfa24036679f03bad4a2826e'
             '32d73531d0fe743cfb27c0e11fb4869d495f6fd6a0162353fb73e29c26af64a7')
 
 prepare() {
