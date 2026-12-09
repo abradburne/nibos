@@ -316,8 +316,9 @@ charging detected (+1.17 A from a wall charger); lid and power-key sleep and wak
 back on its own. Rumble through the merged gamepad (2026-12-09, an SDL2 probe through
 sdl2-compat): SDL reports rumble, the motor's PWM runs at the magnitude asked (100% and 25%
 duty), and it stops at once for either switch turned off, the game or `nibos-input` killed,
-and the sleep hook.
+and the sleep hook; felt in a game (Metroid Prime Pinball's Rumble Pak in DSperate), and
+DSlot's per-console switch set and cleared around a launch.
 
-Not yet: headphone plug/unplug switching (needs headphones), rumble across a real sleep and
-felt by hand, the low-battery warnings and power-off (`nibos-battery`, written 2026-11-11 with the
+Not yet: headphone plug/unplug switching (needs headphones), rumble across a real sleep, the
+low-battery warnings and power-off (`nibos-battery`, written 2026-11-11 with the
 device offline), sleep drain over hours, the cause of the OHCI suspend hang.
