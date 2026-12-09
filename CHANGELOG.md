@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Settings saves and restores no longer interfere: an interrupted save keeps the last complete
+  copy, and an interrupted restore can be retried without leaving half-copied files. Restoring
+  after writing a new image is much faster. If the settings on the card can't be put back,
+  DSlot says so on the shelf instead of quietly not saving them any more.
+
 ## 1.0.0-beta4
 
 GBA DS 1.8, newer emulators, and fixes for settings after writing a new image.

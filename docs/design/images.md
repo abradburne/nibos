@@ -85,8 +85,30 @@ leaves the GPT in sectors 1-33 alone):
    so it cannot replace the older copy first. The RetroAchievements
    token is left out (exFAT keeps no permissions, and the drive reads on any computer), so the
    player signs in again. A failure while copying the settings tree stops saving before the
-   previous mirror is replaced. `make check` tests mixed failures and successful retry;
-   test-image checks the copy, the token's absence and the putting back.
+   previous mirror is replaced. `make check` tests mixed failures and successful retry,
+   and test-image checks the copy, the token's absence and the putting back.
+
+   Save and restore share a lock at `nibos/.settings.lock`, outside the generation
+   directories (opened for append, so an unchanged periodic save writes nothing). A save at
+   power-off or before sleep waits up to 3 seconds for a periodic one, then gives up. A
+   non-directory or symlink at any generation name fails without discarding it. A save
+   flushes `settings.new` before renaming `settings` to `settings.old`, then publishes the new
+   directory and flushes again before removing the old one. When the canonical name is
+   missing, the next save or restore recovers `settings.old`. A lone `settings.new` is an
+   unfinished save, never restored from: restore sets it aside as `settings.incomplete` and
+   completes, so saving starts again. To discard all retained settings intentionally, remove
+   `settings`, `settings.old`, `settings.new` and `settings.incomplete` with the card offline,
+   after backing up anything needed. Keep the lock file in place.
+
+   Restore stages each part under `~/.local/state/nibos/settings-restore`, outside the
+   mirrored directories, flushes it once, then publishes every complete file as a hard link
+   (`cp --link --update=none`), which never replaces an existing name: existing settings win.
+   A destination on a different filesystem or a directory symlink (including a symlinked
+   `.config` or DSlot directory, which the old recursive copy could follow) fails and stays
+   pending. Because saving waits for restoration, a failed restore leaves a notice on DSlot's
+   shelf (`/run/nibos/notice/settings`). Process-kill regression tests check recovery;
+   physical power-cut durability still needs hardware qualification. Applications can change
+   settings during a save; this is a recoverable copy, not a point-in-time snapshot.
 2. **`provision.toml`.** `nibos-provision` (at every boot, before the network, SSH and the
    console) reads `NIBOS/provision.toml` if it exists. It checks it strictly (unknown keys,
    empty or over-long values, newlines and NULs, Wi-Fi passphrase 8-63 bytes, SSH key types),
