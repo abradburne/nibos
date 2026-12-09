@@ -115,5 +115,5 @@ Known issues:
   known.
 - The ICM42607 IMU driver probes but finds nothing; the part may not be fitted on the DS+.
 - audio-graph-card2 logs a bad `of_node_put` warning at boot (an upstream bug, harmless so far).
-- Not tested yet: headphone plug and unplug switching (needs headphones), rumble through the
-  merged gamepad, battery-low shutdown, sleep drain over hours.
+- Not tested yet: headphone plug and unplug switching (needs headphones), rumble across a real
+  sleep (the hook that stops it is tested), battery-low shutdown, sleep drain over hours.

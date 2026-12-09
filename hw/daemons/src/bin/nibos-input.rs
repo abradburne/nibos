@@ -14,11 +14,18 @@
 //! the lid and touch stay on their own devices for the desktop or shell. The
 //! board's udev rules (70-nibos-board.rules) hide the raw devices from games
 //! and libinput.
+//!
+//! When the board has a rumble motor (`NIBOS_RUMBLE_DEVICE`), the gamepad
+//! declares `FF_RUMBLE`, and the effects games upload and play on it are
+//! played on the motor ([`nibos_hw::rumble`]), unless the system's or the
+//! game's switch has rumble off. `nibos-input stop-rumble` stops
+//! the motor's effects without erasing them: the sleep hook runs it before the
+//! system sleeps, since the motor's driver starts it again on waking.
 
 use evdev::{
     uinput::{VirtualDevice, VirtualDeviceBuilder},
-    AbsInfo, AbsoluteAxisType, AttributeSet, BusType, Device, InputEvent, InputId, Key,
-    UinputAbsSetup,
+    AbsInfo, AbsoluteAxisType, AttributeSet, BusType, Device, EventType, FFEffectType, InputEvent,
+    InputEventKind, InputId, Key, UInputEventType, UinputAbsSetup,
 };
 use nibos_hw::{
     backlight::{Backlights, Target},
@@ -26,11 +33,17 @@ use nibos_hw::{
     controls::{Action, Controls, Source},
     gamepad::{Axis, Mapper, AXIS_FLAT, AXIS_MAX, PASS_THROUGH, STICK_AXES},
     power::{time_asleep, PowerKey, Press, Wake, RESUMED_MARK, RESUME_HOLDOFF},
+    rumble::{switched_on, Rumble, EFFECTS_MAX, GAME_DIR, SYSTEM_DIR},
     VOLUME_KEYS_NAME,
 };
 use std::{
+    io,
+    os::fd::AsRawFd,
     process::{exit, Command},
-    sync::mpsc::{self, RecvTimeoutError},
+    sync::{
+        mpsc::{self, RecvTimeoutError},
+        Arc, Mutex, MutexGuard,
+    },
     thread,
     time::{Duration, Instant, SystemTime},
 };
@@ -56,7 +69,32 @@ fn open(name: &str) -> Device {
     fail("no input device named", name);
 }
 
-fn build_pad(name: &str, sticks: &[AbsoluteAxisType]) -> std::io::Result<VirtualDevice> {
+/// The rumble motor's device, if the board names one and it is there and plays `FF_RUMBLE`.
+/// It is a built-in driver, so it is waited for only briefly: a gamepad without rumble is
+/// better than a late one.
+fn open_motor(name: &str) -> Option<Device> {
+    for _ in 0..40 {
+        if let Some((_, dev)) = evdev::enumerate().find(|(_, d)| d.name() == Some(name)) {
+            let rumble = dev
+                .supported_ff()
+                .is_some_and(|ff| ff.contains(FFEffectType::FF_RUMBLE));
+            if !rumble {
+                eprintln!("nibos-input: {name} doesn't play FF_RUMBLE: no rumble");
+                return None;
+            }
+            return Some(dev);
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    eprintln!("nibos-input: no input device named {name}: no rumble");
+    None
+}
+
+fn build_pad(
+    name: &str,
+    sticks: &[AbsoluteAxisType],
+    rumble: bool,
+) -> std::io::Result<VirtualDevice> {
     let mut keys = AttributeSet::<Key>::new();
     for key in PASS_THROUGH {
         keys.insert(*key);
@@ -80,7 +118,170 @@ fn build_pad(name: &str, sticks: &[AbsoluteAxisType]) -> std::io::Result<Virtual
         let info = AbsInfo::new(0, -1, 1, 0, 0, 0);
         builder = builder.with_absolute_axis(&UinputAbsSetup::new(hat, info))?;
     }
+    if rumble {
+        let mut ff = AttributeSet::<FFEffectType>::new();
+        ff.insert(FFEffectType::FF_RUMBLE);
+        builder = builder
+            .with_ff(&ff)?
+            .with_ff_effects_max(EFFECTS_MAX.into());
+    }
     builder.build()
+}
+
+/// The gamepad, shared by the main loop (which writes the controls to it) and the rumble
+/// thread (which reads the games' effects from it). Neither holds it for long.
+type Pad = Arc<Mutex<VirtualDevice>>;
+
+fn lock(pad: &Pad) -> MutexGuard<'_, VirtualDevice> {
+    pad.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// An inotify descriptor watching the switches' directories (made here if they aren't there
+/// yet; tmpfiles gives them their group), or -1 if that failed: then the switches are read
+/// only as rumble plays.
+fn watch_switches() -> i32 {
+    // SAFETY: plain syscalls with owned, NUL-terminated paths.
+    unsafe {
+        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+        if fd < 0 {
+            eprintln!(
+                "nibos-input: watching the rumble switches: {}",
+                io::Error::last_os_error()
+            );
+            return -1;
+        }
+        for dir in [SYSTEM_DIR, GAME_DIR] {
+            if let Err(e) = std::fs::create_dir_all(dir) {
+                eprintln!("nibos-input: {dir}: {e}");
+            }
+            let path = std::ffi::CString::new(dir).unwrap();
+            let mask = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_FROM | libc::IN_MOVED_TO;
+            if libc::inotify_add_watch(fd, path.as_ptr(), mask) < 0 {
+                eprintln!(
+                    "nibos-input: watching {dir}: {}",
+                    io::Error::last_os_error()
+                );
+            }
+        }
+        fd
+    }
+}
+
+/// Reads the switches into `rumble`, saying so when they changed.
+fn follow_switches(rumble: &mut Rumble<Device>) {
+    let on = switched_on();
+    if on != rumble.is_on() {
+        eprintln!("nibos-input: rumble {}", if on { "on" } else { "off" });
+        rumble.set_on(on);
+    }
+}
+
+/// Plays the games' rumble on the motor, for as long as the daemon runs: it must answer every
+/// upload, or the game waits in its rumble call (for 30 s, uinput's limit).
+fn serve_rumble(pad: Pad, mut rumble: Rumble<Device>) -> ! {
+    let switches = watch_switches();
+    follow_switches(&mut rumble);
+    let fd = lock(&pad).as_raw_fd();
+    // Never wait for the gamepad's events with it locked: wait here, then read what is there.
+    // SAFETY: fcntl on a descriptor the gamepad keeps open for the life of the process.
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+    }
+    loop {
+        let mut pfds = [fd, switches].map(|fd| libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        });
+        // SAFETY: the array's pollfds, as the count says (a negative fd is skipped).
+        if unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) } < 0 {
+            let e = io::Error::last_os_error();
+            if e.kind() != io::ErrorKind::Interrupted {
+                eprintln!("nibos-input: waiting for rumble: {e}");
+                thread::sleep(Duration::from_secs(1));
+            }
+            continue;
+        }
+        if pfds[1].revents != 0 {
+            let mut buf = [0u8; 4096];
+            // SAFETY: reads into the buffer, at most its length. Only that something changed
+            // matters; the switches are read again.
+            while unsafe { libc::read(switches, buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
+            follow_switches(&mut rumble);
+        }
+        if pfds[0].revents == 0 {
+            continue;
+        }
+        let mut pad = lock(&pad);
+        let fetched = pad.fetch_events().map(Iterator::collect::<Vec<_>>);
+        let events = match fetched {
+            Ok(events) => events,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
+            Err(e) => {
+                eprintln!("nibos-input: reading rumble: {e}");
+                drop(pad);
+                thread::sleep(Duration::from_secs(1));
+                continue;
+            }
+        };
+        for ev in events {
+            match ev.kind() {
+                InputEventKind::UInput(code) if code == UInputEventType::UI_FF_UPLOAD.0 => {
+                    match pad.process_ff_upload(ev) {
+                        // Dropping the request answers it.
+                        Ok(mut upload) => {
+                            if let Err(e) = rumble.upload(upload.effect_id(), upload.effect()) {
+                                eprintln!("nibos-input: rumble effect {}: {e}", upload.effect_id());
+                                upload.set_retval(-e.raw_os_error().unwrap_or(libc::EIO));
+                            }
+                        }
+                        Err(e) => eprintln!("nibos-input: rumble upload: {e}"),
+                    }
+                }
+                InputEventKind::UInput(code) if code == UInputEventType::UI_FF_ERASE.0 => {
+                    match pad.process_ff_erase(ev) {
+                        Ok(erase) => rumble.erase(erase.effect_id() as i16),
+                        Err(e) => eprintln!("nibos-input: rumble erase: {e}"),
+                    }
+                }
+                InputEventKind::ForceFeedback(id) => {
+                    if switches < 0 {
+                        follow_switches(&mut rumble);
+                    }
+                    if let Err(e) = rumble.play(id as i16, ev.value()) {
+                        eprintln!("nibos-input: playing rumble effect {id}: {e}");
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// `nibos-input stop-rumble`: stop every effect playing on the motor, whoever uploaded it,
+/// leaving them uploaded (the kernel lets anyone stop an effect). For the sleep hook: the
+/// motor's driver stops it for the sleep but starts it again on waking if an effect still
+/// plays, and a game paused by the sleep can't stop it. Waits a moment after, for the driver's
+/// work that turns the motor off (a sleep that came first would cancel it).
+fn stop_rumble() -> ! {
+    let board = Board::load().unwrap_or_else(|e| fail("the board's description", e));
+    let Some(name) = board.rumble_device else {
+        exit(0);
+    };
+    let Some((_, mut motor)) = evdev::enumerate().find(|(_, d)| d.name() == Some(name.as_str()))
+    else {
+        fail("no input device named", name);
+    };
+    let max = motor.max_ff_effects().clamp(1, 64) as u16;
+    let stops: Vec<_> = (0..max)
+        .map(|id| InputEvent::new(EventType::FORCEFEEDBACK, id, 0))
+        .collect();
+    if let Err(e) = motor.send_events(&stops) {
+        fail("stopping the rumble", e);
+    }
+    thread::sleep(Duration::from_millis(50));
+    exit(0);
 }
 
 /// The stick axes the device has, with their range and resting value. Read
@@ -179,6 +380,11 @@ fn power(press: Press) {
 }
 
 fn main() {
+    match std::env::args().nth(1).as_deref() {
+        None => {}
+        Some("stop-rumble") => stop_rumble(),
+        Some(other) => fail("unknown command (only stop-rumble)", other),
+    }
     let board = Board::load().unwrap_or_else(|e| fail("the board's description", e));
     let mut devices = vec![(open(&board.buttons_device), Source::Buttons)];
     if let Some(name) = &board.stick_device {
@@ -200,8 +406,18 @@ fn main() {
         build_volume_keys(raw).unwrap_or_else(|e| fail("creating the volume keys device", e))
     });
     let mut controls = Controls::new(Mapper::new(axes));
-    let mut pad = build_pad(&board.pad_name, &controls.mapper().stick_axes())
-        .unwrap_or_else(|e| fail("creating the virtual gamepad", e));
+    let motor = board.rumble_device.as_deref().and_then(open_motor);
+    let pad = build_pad(
+        &board.pad_name,
+        &controls.mapper().stick_axes(),
+        motor.is_some(),
+    )
+    .unwrap_or_else(|e| fail("creating the virtual gamepad", e));
+    let pad: Pad = Arc::new(Mutex::new(pad));
+    if let Some(motor) = motor {
+        let pad = pad.clone();
+        thread::spawn(move || serve_rumble(pad, Rumble::new(motor)));
+    }
     let backlights = Backlights::for_board(&board);
     // Only the merged gamepad and the volume keys device should be visible to
     // programs.
@@ -275,7 +491,7 @@ fn main() {
                 let written = match action {
                     // Each its own report: a held-back Menu's press and release
                     // must reach readers as two.
-                    Action::Pad(out) => pad.emit(&out),
+                    Action::Pad(out) => lock(&pad).emit(&out),
                     Action::Volume(ev) => match &mut volume_keys {
                         Some(keys) => keys.emit(&[ev]),
                         None => Ok(()),

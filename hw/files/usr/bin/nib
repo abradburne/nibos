@@ -8,6 +8,7 @@
 #   nib bug-report [send]                               a scrubbed log, saved and sent (nibos-hw)
 #   nib clock [sync|zone ZONE|set TIME|ntp on|off]      the date, time and time zone (nibos-hw)
 #   nib sleep [off-after MINUTES|never]                 asleep this long on battery: power off (nibos-hw)
+#   nib rumble [on|off|game on|off]                     games' rumble, everywhere or for this game (nibos-hw)
 #   nib help                                            the commands installed here
 set -eu
 lib=/usr/lib/nibos

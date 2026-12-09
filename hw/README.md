@@ -30,6 +30,7 @@ The daemons and units don't name any device. They read `/usr/lib/nibos/board.con
 | `NIBOS_HEADPHONES_SINK`, `NIBOS_SPEAKERS_SINK`, `NIBOS_SPEAKERS_KEEPALIVE` | the two cards' node names; `1` | `nibos-audio` |
 | `NIBOS_NETWORK_MODULES` | `rtw88_8821cs hci_uart` | `nibos-network-modules.service` |
 | `NIBOS_SLEEP_UNBIND` | the USB host controller | `system-sleep/nibos-unbind` |
+| `NIBOS_RUMBLE_DEVICE` | `pwm-vibrator` | `nibos-input` (the merged gamepad's rumble), `system-sleep/nibos-rumble-stop` |
 | `NIBOS_POWER_DEVICE`, `NIBOS_POWER_LONG_PRESS_MS` | `rk805 pwrkey`; `1000` | `nibos-input` (tap: sleep; hold: the power menu, or power off with no boot UI) |
 | `NIBOS_BACKLIGHTS`, `NIBOS_BACKLIGHT_MIN_PERCENT` | `top:backlight1 bottom:backlight0`; `2` | `/usr/lib/nibos/backlight`, `nib brightness`, the splash |
 | `NIBOS_LATE_MODULES` (`soc.conf`) | `hantro_vpu rockchip_rga` | `nibos-late-modules.service` |
@@ -47,6 +48,19 @@ scaled to ±32767 (left and up are negative). udev hides the raw devices from ga
 libinput. It also grabs the volume keys and passes them on through its own device, "nibOS
 volume keys", except Menu + volume (brightness). Back, power and the lid stay on their own
 devices for the desktop or shell. [docs/engineering/input.md](../docs/engineering/input.md).
+
+**Rumble.** When the board names a motor (`NIBOS_RUMBLE_DEVICE`), the merged gamepad declares
+`FF_RUMBLE`, so SDL reports rumble on it, and `nibos-input` plays the effects games upload on
+the motor's own device, one for one (the larger of the strong and weak magnitudes, since the
+RG DS+ has one motor; the motor's driver times and mixes them). Two switches turn it off:
+`nib rumble off` for the whole system (kept across restarts: `/var/lib/nibos/rumble/off`) and
+`nib rumble game off` for the game being played (`/run/nibos/rumble/game-off`), which a
+launcher sets before starting a game of a console the player turned rumble off for and clears
+when it exits. Both are files the input group (the login user) may write, and `nibos-input`
+watches them: either off stops the motor at once. The motor stops when the game closes the
+gamepad or dies, and when `nibos-input` does (the kernel erases its effects). Before sleep,
+`system-sleep/nibos-rumble-stop` stops every effect (`nibos-input stop-rumble`): the driver
+would otherwise start the motor again on waking. [docs/engineering/input.md](../docs/engineering/input.md).
 
 **Audio.** `nibos-audio` (user service) makes the headphones the default output while they're
 plugged in and the speakers otherwise, keeps a silent stream playing to the speakers where the
@@ -261,7 +275,7 @@ and `nibos-zram` sets up compressed swap as large as RAM, also after start-up (a
 member it held up `local-fs.target`).
 
 **`nib`.** `/usr/bin/nib` runs `/usr/lib/nibos/nib-<command>`: this package brings `nib net`,
-`nib wifi`, `nib bluetooth`, `nib brightness`, `nib lid`, `nib battery`, `nib audio`,
+`nib wifi`, `nib bluetooth`, `nib brightness`, `nib lid`, `nib battery`, `nib audio`, `nib rumble`,
 `nib update`, `nib bug-report`, `nib sleep` (power off after this long asleep on battery) and `nib clock` (the time, zone and network time, for DSlot's
 Clock page: `sudoers.d/nibos-clock` lets wheel run it), the boot UI brings `nib boot-ui`, and
 `nib help` lists what is installed.
@@ -297,8 +311,11 @@ For the daemons alone, in the build machine: `cd hw/daemons && cargo test && car
 Every button, D-pad and stick direction on the merged gamepad; speakers in stereo with no
 clipped starts; speakers chosen as default without headphones; volume keys; LEDs steady;
 charging detected (+1.17 A from a wall charger); lid and power-key sleep and wake, with Wi-Fi
-back on its own.
+back on its own. Rumble through the merged gamepad (2026-12-09, an SDL2 probe through
+sdl2-compat): SDL reports rumble, the motor's PWM runs at the magnitude asked (100% and 25%
+duty), and it stops at once for either switch turned off, the game or `nibos-input` killed,
+and the sleep hook.
 
-Not yet: headphone plug/unplug switching (needs headphones), rumble through the merged
-gamepad, the low-battery warnings and power-off (`nibos-battery`, written 2026-11-11 with the
+Not yet: headphone plug/unplug switching (needs headphones), rumble across a real sleep and
+felt by hand, the low-battery warnings and power-off (`nibos-battery`, written 2026-11-11 with the
 device offline), sleep drain over hours, the cause of the OHCI suspend hang.

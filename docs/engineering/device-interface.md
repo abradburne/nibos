@@ -53,7 +53,7 @@ behind `nib` (as `nib net` is).
 | LEDs | Plain knob | Kernel LED triggers set by udev; not open to programs | Planned: `/run/nibos/led/<name>` for the ones nibOS doesn't drive |
 | CPU and GPU performance mode | Policy | schedutil after boot (`nibos-cpufreq`); a program may ask for a minimum clock for its own threads with uclamp (`sched_util_min`, no root) | Works per thread; planned: the service, with battery and thermal limits (it can cap clamps with `sched_util_clamp_min` and a unit's `cpu.uclamp.*`) |
 | Network on or off | Policy | `nib net up|down|status`: the image's account (wheel, through nibOS's polkit rule) may start and stop the network target; `nib net mode` needs root | Works for the image's account; planned: the service, when wheel loses its blanket rule |
-| Rumble | Plain knob | The kernel's force-feedback on the merged gamepad (not passed through yet) | Planned: in `nibos-input` |
+| Rumble | Plain knob | The kernel's force-feedback on the merged gamepad (`nibos-input` plays it on the motor); `nib rumble on|off` (kept across restarts) and `nib rumble game on|off` (the launcher's per-console setting), files the input group may write ([input.md](input.md), "Rumble") | **Done** |
 
 When one of these is done, it follows the pattern above and its row here moves to Done.
 

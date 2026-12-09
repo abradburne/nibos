@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Rumble works.** The gamepad passes games' rumble to the motor, so the DS Rumble Pak in
+  DSperate, Game Boy Player rumble in GBA DS and ports that rumble move it now. It can be turned
+  off for the whole system (`nib rumble off`) or for a game's console (`nib rumble game off`,
+  for the launcher), and it stops before the device sleeps.
+
 ## 1.0.0-beta4
 
 GBA DS 1.8, newer emulators, and fixes for settings after writing a new image.

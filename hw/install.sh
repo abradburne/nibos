@@ -30,9 +30,10 @@ chmod 755 "$dest/usr/bin/nib" "$dest/usr/lib/nibos/nib-net" "$dest/usr/lib/nibos
     "$dest/usr/lib/nibos/nib-lid" "$dest/usr/lib/nibos/nib-battery" "$dest/usr/lib/nibos/nib-wifi" "$dest/usr/lib/nibos/nib-audio" \
     "$dest/usr/lib/nibos/nib-bluetooth" "$dest/usr/lib/nibos/radios-restore" "$dest/usr/lib/nibos/nib-update" \
     "$dest/usr/lib/nibos/nib-bug-report" "$dest/usr/lib/nibos/nib-clock" "$dest/usr/lib/nibos/nib-sleep" \
-    "$dest/usr/lib/nibos/nib-drop" \
+    "$dest/usr/lib/nibos/nib-drop" "$dest/usr/lib/nibos/nib-rumble" \
     "$dest/usr/lib/systemd/system-sleep/nibos-unbind" "$dest/usr/lib/systemd/system-sleep/nibos-resumed" \
     "$dest/usr/lib/systemd/system-sleep/nibos-wifi-wake" "$dest/usr/lib/systemd/system-sleep/nibos-sleep-off" \
+    "$dest/usr/lib/systemd/system-sleep/nibos-rumble-stop" \
     "$dest/usr/lib/nibos/wifi-after-wake" "$dest/usr/lib/nibos/update-discover"
 # sudo ignores a rule file anyone but root may write.
 chmod 440 "$dest/etc/sudoers.d/nibos-audio" "$dest/etc/sudoers.d/nibos-clock" "$dest/etc/sudoers.d/nibos-sleep"

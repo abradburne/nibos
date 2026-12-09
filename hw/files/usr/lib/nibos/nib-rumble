@@ -1,0 +1,38 @@
+#!/bin/sh
+# nib rumble: whether games' rumble moves the motor, for the system and for the game.
+#
+#   nib rumble                  on or off: the system's switch (and the game's, if off)
+#   nib rumble on|off           the system's switch, kept across restarts
+#   nib rumble game on|off      the game's switch: a launcher turns it off before starting a
+#                               game of a console with rumble off, and on when the game exits
+#
+# Either switch off stops the motor at once (nibos-input watches them); games still see a
+# gamepad with rumble. The switches are files the input group may write: /var/lib/nibos/rumble/off
+# and /run/nibos/rumble/game-off (tmpfiles.d/nibos-rumble.conf). hw/README.md, "Rumble".
+set -eu
+system=/var/lib/nibos/rumble/off
+game=/run/nibos/rumble/game-off
+
+set_switch() { # FILE on|off
+    case "$2" in
+    on) rm -f "$1" ;;
+    off) : > "$1" ;;
+    esac
+}
+
+case "${1:-status}" in
+status)
+    if [ -e "$system" ]; then echo off; else echo on; fi
+    [ -e "$game" ] && echo "game: off"
+    exit 0
+    ;;
+on | off) set_switch "$system" "$1" ;;
+game)
+    case "${2:-}" in
+    on | off) set_switch "$game" "$2" ;;
+    "") if [ -e "$game" ]; then echo off; else echo on; fi ;;
+    *) echo "usage: nib rumble game [on|off]" >&2; exit 2 ;;
+    esac
+    ;;
+*) echo "usage: nib rumble [on|off|game [on|off]]" >&2; exit 2 ;;
+esac

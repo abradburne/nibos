@@ -54,6 +54,9 @@ Details: [boards/rg-ds-plus/README.md](boards/rg-ds-plus/README.md), [docs/archi
   press back in case it's a shortcut. Menu held with another button arrives normally, Menu first.
 - **Reserved, never delivered to apps:** Menu + Volume up/down (both screens' brightness). The
   volume keys themselves change the volume outside a desktop; don't rely on them.
+- **Rumble:** the gamepad has it (`FF_RUMBLE`; `SDL_GameControllerRumble`), played on the
+  one motor at the larger of the two magnitudes. The player can turn it off (`nib rumble off`,
+  or for one game's console from the launcher); games still see rumble, it just doesn't move.
 - Back is a key (KEY_BACK), not a gamepad button. Through sdl2-compat it arrives as SDL2's
   "Sleep" keycode; bind both "Sleep" and "AC Back".
 - USB keyboards (in the host-only USB-C port, not the charging one) and Bluetooth keyboards and pads work as normal SDL devices.

@@ -37,9 +37,33 @@ uinput device, **"Anbernic RG DS+ Gamepad"** (the names come from the board's `b
   a 2048 dead zone is reported to readers.
 
 The logic is a library with unit tests (`src/gamepad.rs`); the binary only opens the devices
-and runs the loop. The board's udev rules hide the raw devices from games and libinput and
+and runs the loop. The gamepad also has the motor's rumble (below). The board's udev rules hide the raw devices from games and libinput and
 give the merged gamepad `uaccess`. Volume, Back, the lid, power and touch stay on their own
 devices, for the desktop, the shell or the program that wants them.
+
+## Rumble
+
+The motor is a force-feedback device of its own (`pwm-vibrator`, `NIBOS_RUMBLE_DEVICE` in
+`board.conf`). Games don't open it: the merged gamepad declares `FF_RUMBLE` (16 effects), so
+SDL's `SDL_GameControllerHasRumble` is true on it and `SDL_GameControllerRumble` works.
+uinput hands `nibos-input` every effect a game uploads, plays, stops and erases, and it does the
+same on the motor's device ([`src/rumble.rs`](../../hw/daemons/src/rumble.rs), with tests):
+
+- **one motor**: it plays the larger of the effect's strong and weak magnitudes (the driver
+  alone would play the strong one, and the weak one only when the strong is 0); PWM duty is
+  the magnitude's share of 0xffff;
+- **timing**: the motor's driver (`ff-memless`) runs each effect for its length after its
+  delay, and mixes effects playing together;
+- **the switches**: `nib rumble on|off` for the system (kept across restarts) and
+  `nib rumble game on|off` for the game being played, set by the launcher for a console the
+  player turned rumble off for (files in `/var/lib/nibos/rumble/` and `/run/nibos/rumble/`
+  that the input group may write; `nibos-input` watches them with inotify). Either one off
+  stops the motor at once and keeps it still; games still see rumble on the gamepad;
+- **stopping**: a game that closes the gamepad or dies, or `nibos-input` exiting or killed,
+  stops the motor (the kernel erases the closed file's effects). Before sleep, the hook
+  `system-sleep/nibos-rumble-stop` runs `nibos-input stop-rumble`, which stops every effect
+  without erasing it: the driver stops the motor for sleep but starts it again on waking
+  while an effect plays, and the game, asleep too, can't stop it.
 
 ## Menu + volume: brightness
 

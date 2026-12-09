@@ -1,0 +1,9 @@
+#!/bin/sh
+# nibos-hw: stop the rumble motor before the system sleeps (nibos-input stop-rumble). Its driver
+# would start it again on waking if a game's effect still played, and the game, asleep too,
+# can't stop it.
+#
+# Called by systemd-sleep with $1 = pre|post. Always exits 0: a failing hook must not stop the
+# device from sleeping.
+[ "$1" = pre ] && /usr/bin/nibos-input stop-rumble
+exit 0

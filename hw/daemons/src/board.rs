@@ -56,6 +56,9 @@ pub struct Board {
     /// `NIBOS_POWER_LONG_PRESS_MS`: how long the power key is held for the
     /// power menu (1000 if not given; 300-4000).
     pub power_long_press_ms: u32,
+    /// `NIBOS_RUMBLE_DEVICE`: the input device of the rumble motor (a force-feedback device
+    /// that plays `FF_RUMBLE`), which nibos-input plays the merged gamepad's rumble on.
+    pub rumble_device: Option<String>,
     /// `NIBOS_LID_DEVICE`: the input device whose SW_LID switch is the lid, if any.
     pub lid_device: Option<String>,
     /// `NIBOS_CHARGER`: the charger's power supply (`/sys/class/power_supply/<name>`).
@@ -124,6 +127,7 @@ impl Board {
                     ))?,
                 None => 1000,
             },
+            rumble_device: optional("NIBOS_RUMBLE_DEVICE"),
             lid_device: optional("NIBOS_LID_DEVICE"),
             charger: optional("NIBOS_CHARGER"),
             power_on_source: optional("NIBOS_POWER_ON_SOURCE")
@@ -164,6 +168,7 @@ NIBOS_BACKLIGHT_MIN_PERCENT=2
 NIBOS_POWER_DEVICE="rk805 pwrkey"
 NIBOS_POWER_LONG_PRESS_MS=1000
 NIBOS_LID_DEVICE=gpio-keys-hall
+NIBOS_RUMBLE_DEVICE=pwm-vibrator
 NIBOS_CHARGER=rk817-charger
 NIBOS_POWER_ON_SOURCE="0 0x20 0xf5 0x40 0x80"
 "#;
@@ -209,6 +214,7 @@ NIBOS_POWER_ON_SOURCE="0 0x20 0xf5 0x40 0x80"
         assert_eq!(board.power_device.as_deref(), Some("rk805 pwrkey"));
         assert_eq!(board.power_long_press_ms, 1000);
         assert_eq!(board.lid_device.as_deref(), Some("gpio-keys-hall"));
+        assert_eq!(board.rumble_device.as_deref(), Some("pwm-vibrator"));
         assert_eq!(board.charger.as_deref(), Some("rk817-charger"));
         assert_eq!(board.power_on_source.map(|s| s.reg), Some(0xf5));
         // An administrator's line after the board's wins.

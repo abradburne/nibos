@@ -15,6 +15,8 @@
 //! - [`battery`]: the low battery: warnings, and powering off before it cuts out
 //!   (`nibos-battery`);
 //! - [`power`]: the power key: a tap sleeps, a hold asks for the power menu;
+//! - [`rumble`]: the merged gamepad's force feedback, played on the board's motor
+//!   (`nibos-input`);
 //! - [`charge`]: charging asleep when the charger switched the device on (`nibos-charge-boot`);
 //! - [`audio`]: how `nibos-audio` picks sinks and reads PipeWire's tools;
 //! - [`provision`]: checking a downloadable image's `provision.toml`;
@@ -41,6 +43,7 @@ pub mod keys;
 pub mod osd;
 pub mod power;
 pub mod provision;
+pub mod rumble;
 pub mod steps;
 pub mod update;
 pub mod usb_storage;
