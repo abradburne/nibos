@@ -3,9 +3,10 @@
 ## Unreleased
 
 - **Rumble works.** The gamepad passes games' rumble to the motor, so the DS Rumble Pak in
-  DSperate, Game Boy Player rumble in GBA DS and ports that rumble move it now. It can be turned
-  off for the whole system (`nib rumble off`) or for a game's console (`nib rumble game off`,
-  for the launcher), and it stops before the device sleeps.
+  DSperate, Game Boy Player rumble in GBA DS and ports that rumble move it now, and it stops
+  before the device sleeps. `nib rumble off` turns it off for the whole system; `nib rumble game
+  off` turns it off for the game being played, for a launcher's per-console setting (DSlot has
+  no switch for either yet).
 
 ## 1.0.0-beta4
 

@@ -64,6 +64,8 @@ same on the motor's device ([`src/rumble.rs`](../../hw/daemons/src/rumble.rs), w
   `system-sleep/nibos-rumble-stop` runs `nibos-input stop-rumble`, which stops every effect
   without erasing it: the driver stops the motor for sleep but starts it again on waking
   while an effect plays, and the game, asleep too, can't stop it.
+- **only through the gamepad**: the motor's device is root's alone (the board's udev rules), so
+  a game can't drive it directly (SDL's haptic API would find it) and get past the switches.
 
 ## Menu + volume: brightness
 

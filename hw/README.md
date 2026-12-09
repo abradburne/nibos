@@ -56,8 +56,10 @@ RG DS+ has one motor; the motor's driver times and mixes them). Two switches tur
 `nib rumble off` for the whole system (kept across restarts: `/var/lib/nibos/rumble/off`) and
 `nib rumble game off` for the game being played (`/run/nibos/rumble/game-off`), which a
 launcher sets before starting a game of a console the player turned rumble off for and clears
-when it exits. Both are files the input group (the login user) may write, and `nibos-input`
-watches them: either off stops the motor at once. The motor stops when the game closes the
+when it exits (DSlot doesn't yet). Both are files the input group (the login user) may write,
+and `nibos-input` watches them: either off stops the motor at once. The system's is kept across
+updates (`/var/lib/nibos`, update-keep), not across writing a new image. The motor's own device
+is root's (the board's udev rules), so games can't get past the switches by opening it. The motor stops when the game closes the
 gamepad or dies, and when `nibos-input` does (the kernel erases its effects). Before sleep,
 `system-sleep/nibos-rumble-stop` stops every effect (`nibos-input stop-rumble`): the driver
 would otherwise start the motor again on waking. [docs/engineering/input.md](../docs/engineering/input.md).

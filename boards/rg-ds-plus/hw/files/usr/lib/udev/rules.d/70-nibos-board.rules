@@ -5,6 +5,10 @@
 SUBSYSTEM=="input", ATTRS{name}=="gpio-keys-control|adc-joystick", ENV{ID_INPUT_JOYSTICK}="", ENV{ID_INPUT_KEY}="", ENV{LIBINPUT_IGNORE_DEVICE}="1"
 SUBSYSTEM=="input", ATTRS{name}=="Anbernic RG DS+ Gamepad", ENV{ID_INPUT_JOYSTICK}="1", TAG+="uaccess"
 
+# The rumble motor is nibos-input's alone: games rumble through the gamepad, where the rumble
+# switches (nib rumble) apply; opened directly (SDL's haptic API), they would get past them.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="pwm-vibrator", GROUP="root", MODE="0600"
+
 # LEDs: green while running, amber while the charger is plugged in (charging or
 # full: "rk817-battery-charging" went dark at 100% on the charger), red unused.
 # Only on "add": setting a trigger sends a "change" event, so matching every
