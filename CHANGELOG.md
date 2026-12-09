@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-beta5
+
+Rumble, with DSlot 1.0.0-beta3.
 
 - **Rumble works.** The gamepad passes games' rumble to the motor, so the DS Rumble Pak in
   DSperate, Game Boy Player rumble in GBA DS and ports that rumble move it now, and it stops
-  before the device sleeps. `nib rumble off` turns it off for the whole system; `nib rumble game
-  off` turns it off for the game being played, for a launcher's per-console setting (DSlot has
-  no switch for either yet).
+  before the device sleeps. Turn it off for the whole device in DSlot's System → Sound, or for
+  one console in that console's Emulator settings (`nib rumble off` and `nib rumble game off`
+  do the same from a shell).
+- **DSlot 1.0.0-beta3**: the rumble switches, and the GBA DS page lists GBA DS 1.8's 97 games
+  with a second screen.
 
 ## 1.0.0-beta4
 
