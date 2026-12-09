@@ -65,6 +65,16 @@ class FirstbootData(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, result.stderr)
                 self.assertFalse(self.log.exists())
 
+    def test_failure_leaves_a_shelf_notice_and_success_does_not(self):
+        notices = self.root / "notice"
+        self.env["NOTICE_DIR"] = str(notices)
+        self.env["DATA_PROBE"] = str(self.stub("probe", "exit 1"))
+        self.assertNotEqual(self.run_fb(b"creating\n").returncode, 0)
+        self.assertIn("could not be set up", (notices / "firstboot-data").read_text())
+        shutil.rmtree(notices)
+        self.assertEqual(self.run_fb(b"done\n").returncode, 0)
+        self.assertFalse(notices.exists())
+
     def test_done_needs_no_probe_or_disk(self):
         self.probe.unlink()
         self.assertEqual(self.run_fb(b"done\n").returncode, 0)

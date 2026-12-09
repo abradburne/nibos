@@ -8,13 +8,25 @@
 #
 # It only formats after a successful probe finds no supported signature. A recognised
 # filesystem is preserved, including our own from an interrupted initialization.
-# DISK, MARKER and DATA_PROBE override the card, marker and read-only probe for image tests.
+# A failure leaves a notice for DSlot's shelf (/run/nibos/notice/firstboot-data): without it
+# the player only sees an empty games drive.
+# DISK, MARKER and DATA_PROBE override the card, marker and read-only probe for image tests;
+# with either of the first two and no NOTICE_DIR, no notice is left.
 set -eu
 marker=${MARKER:-/var/lib/nibos/state/data-partition}
 label=NIBOS-DATA
 partname=nibos-data
 probe=${DATA_PROBE:-/usr/lib/nibos/data-probe}
 fail() { echo "firstboot-data: $*" >&2; exit 1; }
+notice_dir=${NOTICE_DIR:-}
+[ -n "${MARKER:-}${DISK:-}" ] || notice_dir=${notice_dir:-/run/nibos/notice}
+announce_failure() {
+    [ "$1" != 0 ] && [ -n "$notice_dir" ] || return 0
+    { mkdir -p "$notice_dir" &&
+        echo "The games drive (NIBOS-DATA) could not be set up; nothing on the card was erased (journalctl -u nibos-firstboot-data, docs/recovery.md)" > "$notice_dir/firstboot-data.tmp" &&
+        mv "$notice_dir/firstboot-data.tmp" "$notice_dir/firstboot-data"; } 2>/dev/null || true
+}
+trap 'announce_failure $?' 0
 # On a live first boot, /var/lib/nibos/state may still be mounting (we don't block boot #2+
 # on RequiresMountsFor= in the unit). Wait briefly for the state partition mount when using
 # the default marker path.
@@ -122,14 +134,15 @@ if [ "$step" = formatting ]; then
         fi
         rmdir "$mnt"
     }
-    trap cleanup 0
+    trap 'status=$?; cleanup; announce_failure "$status"' 0
     trap 'exit 1' HUP INT TERM
     mount -t exfat "$p" "$mnt"
     mkdir -p "$mnt/Roms/NDS" "$mnt/Roms/GBA" "$mnt/Roms/GB" "$mnt/Roms/GBC" "$mnt/BIOS" \
         "$mnt/Saves" "$mnt/APPS" "$mnt/nibos/wifi"
     umount "$mnt"
     rmdir "$mnt"
-    trap - 0 HUP INT TERM
+    trap - HUP INT TERM
+    trap 'announce_failure $?' 0
     set_step "done"
 fi
 echo "firstboot-data: $label ready"
