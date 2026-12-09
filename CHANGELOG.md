@@ -2,7 +2,7 @@
 
 ## 1.0.0-beta5
 
-Rumble, with DSlot 1.0.0-beta3.
+Rumble, with DSlot 1.0.0-beta3, and the newest emulators.
 
 - **Rumble works.** The gamepad passes games' rumble to the motor, so the DS Rumble Pak in
   DSperate, Game Boy Player rumble in GBA DS and ports that rumble move it now, and it stops
@@ -11,6 +11,9 @@ Rumble, with DSlot 1.0.0-beta3.
   do the same from a shell).
 - **DSlot 1.0.0-beta3**: the rumble switches, and the GBA DS page lists GBA DS 1.8's 97 games
   with a second screen.
+- **Newer emulators.** FinalBurn Neo (arcade): two more days of upstream fixes (sound chips,
+  Namco System 22, Atari System 2, Konami GX, Model 2, Neo Geo). Gearsystem (Master System,
+  Game Gear) and GBA DS: upstream's latest, with no change on the DS+.
 
 ## 1.0.0-beta4
 
