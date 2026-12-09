@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A new card's first start no longer formats space it couldn't read reliably, and setting up
+  the games drive again after an interruption keeps what is already on it. If the games drive
+  can't be set up, DSlot says so on the shelf ([recovery](docs/recovery.md#the-games-drive-wasnt-set-up)).
+
 ## 1.0.0-beta4
 
 GBA DS 1.8, newer emulators, and fixes for settings after writing a new image.
