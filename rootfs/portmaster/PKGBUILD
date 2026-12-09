@@ -15,8 +15,8 @@ NIBOS_ROOT=$(cd "$startdir/../.." && pwd)
 
 pkgname=portmaster
 # The package's version is the PortMaster release it pins.
-pkgver=2026.10.21.0058
-pkgrel=7
+pkgver=2026.11.17.0700
+pkgrel=1
 pkgdesc="PortMaster for nibOS: gets PortMaster when asked, runs its ports as the user on the top screen"
 url="https://github.com/PortsMaster/PortMaster-GUI"
 arch=(aarch64)
@@ -36,8 +36,8 @@ install=portmaster.install
 # (of PortMaster.zip as published; the release's .md5 agreed).
 _pmver=${pkgver%.*}-${pkgver##*.}
 _pmurl="https://github.com/PortsMaster/PortMaster-GUI/releases/download/$_pmver/PortMaster.zip"
-_pmsize=24364552
-_pmsha256=fb52b5c8b9289c6d63364d29769aadf8f584c64590d10d0ec02fedeebaa9b7e0
+_pmsize=24642993
+_pmsha256=d96a921ed3110f3c1b56b1f5b88d34539241723bd2fb003f29edbce5402a4fef
 
 prepare() {
     rm -rf "$srcdir/files" "$srcdir/rootfs"

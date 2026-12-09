@@ -12,6 +12,7 @@
 # environment overrides each.
 #
 # In order, stopping at the first failure, everything logged to out/release-build-VERSION.log:
+#   0. tools/check-upstream.sh, printed as a reminder (docs/releasing.md, step 1).
 #   1. nibos-hw rebuilt in the VM (hw/out), so a change under hw/ ships.
 #   2. The two images, VERSION=... SKIP_BUILD=1 tools/make-image.sh and --dslot.
 #   3. tools/test-image.sh on both, then tools/test-update.sh on each: one after another, never
@@ -58,6 +59,11 @@ echo "release-build $version at $(git -C "$NIBOS_ROOT" rev-parse --short HEAD); 
 for v in DSLOT_SRC NIBCASE_SRC INKTICK_SRC DSPERATE_SRC INKDOT_SRC; do
     echo "  $v=${!v} at $(git -C "${!v}" rev-parse --short HEAD)"
 done
+
+# A reminder, not a gate: deciding which upstream changes a release takes is step 1 of
+# docs/releasing.md, done before the tag.
+step "upstream pins (docs/releasing.md, step 1)"
+"$here/check-upstream.sh" || echo "note: some upstreams could not be reached"
 
 # --- 1. nibos-hw -------------------------------------------------------------------------
 step "nibos-hw"
