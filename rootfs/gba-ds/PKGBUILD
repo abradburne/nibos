@@ -2,10 +2,11 @@
 # game's map, HUD or status screen on the second screen, for DSlot's GBA DS page on nibOS.
 #
 # Built from nibOS's fork (https://github.com/abradburne/gba-ds, branch nibos) at the commit
-# below: GBA DS 1.5 with nibOS's shared pause menu (nibkit-menu-c), Back to pause, Menu to save
+# below: GBA DS 1.8 with nibOS's shared pause menu (nibkit-menu-c), Back to pause, Menu to save
 # the resume point and quit, and the screens the right way up (the fork's changes are offered
 # upstream). libmgba is built from the mGBA commit GBA DS pins (scripts/mgba-options.sh) with
-# GBA DS's own options, and linked statically, as GBA DS's release does. nibOS adds run-game,
+# GBA DS's own options and its speed patches (third_party/mgba-patches, applied in `series`
+# order), and linked statically, as GBA DS's release does. nibOS adds run-game,
 # which starts a game as nibOS needs (both panels, Back and Menu, saves in the game's saves
 # folder), and DSlot's description of it (files/usr/share/dslot/emulators/gba-ds.toml).
 #
@@ -19,16 +20,17 @@
 NIBOS_ROOT=$(cd "$startdir/../.." && pwd)
 
 pkgname=gba-ds
-_commit=266b349de2d0c5b4c4129fbaef4529915fc704fd
-pkgver=1.5.r2.g266b349
+_commit=a86481aee8e233454b210ffe46e51f08546b9f7e
+pkgver=1.8.r4.ga86481a
 pkgrel=1
 pkgdesc="GBA DS: Game Boy Advance games with their map or status screen on the second screen"
 url="https://github.com/abradburne/gba-ds"
 arch=(aarch64)
-# GBA DS GPL-3.0-only; libmgba (linked in) MPL-2.0; rcheevos (linked in) MIT; its font, Jost,
-# OFL-1.1; nibkit's menu (linked in, with _nibkit) MIT, its face Roboto Condensed OFL-1.1;
-# nibOS's run-game and the DSlot description GPL-3.0-or-later.
-license=("GPL-3.0-only AND MPL-2.0 AND MIT AND OFL-1.1 AND GPL-3.0-or-later")
+# GBA DS GPL-3.0-only; libmgba (linked in) MPL-2.0; rcheevos, rzstd, the upscaling shaders and
+# Wayland's protocol code (linked in) MIT; libwebp's decoder (linked in) BSD-3-Clause; its fonts,
+# Jost and Noto Sans, OFL-1.1; nibkit's menu (linked in, with _nibkit) MIT, its face Roboto
+# Condensed OFL-1.1; nibOS's run-game and the DSlot description GPL-3.0-or-later.
+license=("GPL-3.0-only AND MPL-2.0 AND MIT AND BSD-3-Clause AND OFL-1.1 AND GPL-3.0-or-later")
 depends=(bash sdl2-compat)
 makedepends=(cmake make gcc cargo)   # cargo: nibkit's menu (_nibkit)
 optdepends=('dslot: the GBA DS page that starts its games'
@@ -37,25 +39,35 @@ optdepends=('dslot: the GBA DS page that starts its games'
 _mgba=143adf5aa2a60c6036810b0cd72445e13d74b0e6
 source=("gba-ds-$_commit.tar.gz::$url/archive/$_commit.tar.gz"
         "mgba-$_mgba.tar.gz::https://github.com/mgba-emu/mgba/archive/$_mgba.tar.gz")
-sha256sums=('3529ae97621eea7f0eea97f74064b1a1671b0857cf5db9d07179d3cdeebcd37a'
+sha256sums=('6d3e21a00e127c77ee92f75343bff89836c0591ecfa24036679f03bad4a2826e'
             '32d73531d0fe743cfb27c0e11fb4869d495f6fd6a0162353fb73e29c26af64a7')
+
+prepare() {
+    # GBA DS's speed patches on mGBA's sources, as its mgba_patch applies them
+    local gbads="$srcdir/gba-ds-$_commit" p
+    for p in $(cat "$gbads/third_party/mgba-patches/series"); do
+        patch -d "$srcdir/mgba-$_mgba" -p1 -s -N < "$gbads/third_party/mgba-patches/$p"
+    done
+}
 
 build() {
     local gbads="$srcdir/gba-ds-$_commit" mgba="$srcdir/mgba-$_mgba"
     # GBA DS's libmgba options (MGBA_OPTS), as its release builds have them; mGBA's cmake files
-    # predate CMake 4's minimum.
+    # predate CMake 4's minimum. LANG_ASK=0: no language question at the first pause (1.8's
+    # release builds ask on a first install, an empty state folder, and run-game gives each
+    # game a state folder of its own: every new game would ask).
     . "$gbads/scripts/mgba-options.sh"
     cmake -S "$mgba" -B "$mgba/build" "${MGBA_OPTS[@]}" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
         -DCMAKE_C_FLAGS="-mcpu=cortex-a55"
     make -C "$mgba/build" -j"$(nproc)" mgba zlibstatic
 
     make -C "$gbads" -j"$(nproc)" MGBA_SRC="$mgba" MGBA_BUILD="$mgba/build" SDL_PREFIX=/usr \
-        OPTFLAGS="-O2 -mcpu=cortex-a55" OUT=build/nibos ${_nibkit:+NIBKIT="$_nibkit"}
+        OPTFLAGS="-O2 -mcpu=cortex-a55" OUT=build/nibos LANG_ASK=0 ${_nibkit:+NIBKIT="$_nibkit"}
 }
 
 check() {
     bash -n "$startdir/files/usr/lib/gba-ds/run-game"
-    "$srcdir/gba-ds-$_commit/build/nibos/gba-ds" --version | grep -qx "GBA DS 1.5"
+    "$srcdir/gba-ds-$_commit/build/nibos/gba-ds" --version | grep -qx "GBA DS 1.8"
 }
 
 package() {
@@ -74,6 +86,15 @@ package() {
     install -Dm644 "$srcdir/mgba-$_mgba/LICENSE" "$lic/LICENSE.mgba"
     install -Dm644 "$src/third_party/rcheevos/LICENSE" "$lic/LICENSE.rcheevos"
     install -Dm644 "$src/assets/fonts/Jost-OFL.txt" "$lic/OFL.jost"
+    local f
+    for f in "$src"/assets/fonts/NotoSans*-OFL.txt; do
+        install -Dm644 "$f" "$lic/OFL.$(basename "$f" -OFL.txt | tr 'A-Z' 'a-z')"
+    done
+    install -Dm644 "$src/third_party/libwebp/COPYING" "$lic/LICENSE.libwebp"
+    install -Dm644 "$src/third_party/rzstd/LICENSE.txt" "$lic/LICENSE.rzstd"
+    install -Dm644 "$src/third_party/mgba-shaders/UPSCALERS-LICENSE.txt" "$lic/LICENSE.upscalers"
+    install -Dm644 "$src/third_party/wayland/COPYING-wayland" "$lic/LICENSE.wayland"
+    install -Dm644 "$src/third_party/wayland/COPYING-wayland-protocols" "$lic/LICENSE.wayland-protocols"
     if [ -n "${_nibkit:-}" ]; then
         install -Dm644 "$_nibkit/../nibkit/LICENSE" "$lic/LICENSE.nibkit"
         install -Dm644 "$_nibkit/OFL.txt" "$lic/OFL.roboto"
@@ -83,9 +104,12 @@ package() {
         "GBA DS (https://github.com/kyannon/gba-ds), as nibOS builds it from its fork" \
         "(https://github.com/abradburne/gba-ds, commit $_commit): GPL-3.0-only (LICENSE)." \
         "It statically links libmgba (c) Jeffrey Pfau, MPL-2.0 (LICENSE.mgba), from" \
-        "https://github.com/mgba-emu/mgba at commit $_mgba," \
-        "and rcheevos (c) RetroAchievements, MIT (LICENSE.rcheevos). Its text is set in Jost," \
-        "SIL Open Font License 1.1 (OFL.jost). nibOS's pause menu is nibkit's (MIT, LICENSE.nibkit)," \
+        "https://github.com/mgba-emu/mgba at commit $_mgba with GBA DS's speed patches" \
+        "(third_party/mgba-patches in GBA DS's source, MPL-2.0); rcheevos (c) RetroAchievements," \
+        "MIT (LICENSE.rcheevos); libwebp's decoder, BSD-3-Clause (LICENSE.libwebp); rzstd from" \
+        "libretro-common, MIT (LICENSE.rzstd); mGBA's upscaling shaders, MIT (LICENSE.upscalers);" \
+        "and Wayland's protocol code, MIT (LICENSE.wayland, LICENSE.wayland-protocols). Its text is" \
+        "set in Jost and Noto Sans, SIL Open Font License 1.1 (OFL.*). nibOS's pause menu is nibkit's (MIT, LICENSE.nibkit)," \
         "drawn in Roboto Condensed (SIL OFL 1.1, OFL.roboto). nibOS's run-game and DSlot's" \
         "description of GBA DS: GPL-3.0-or-later (LICENSE.nibos)." > "$lic/README.txt"
 }

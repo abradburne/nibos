@@ -7,7 +7,7 @@ for (DSlot's `docs/gba-ds.md`).
 
 | Where | What |
 |---|---|
-| `/usr/lib/gba-ds/gba-ds` | GBA DS 1.5 built from nibOS's fork, with nibOS's pause menu ([PKGBUILD](PKGBUILD): the commit and SHA-256) |
+| `/usr/lib/gba-ds/gba-ds` | GBA DS 1.8 built from nibOS's fork, with nibOS's pause menu ([PKGBUILD](PKGBUILD): the commit and SHA-256) |
 | [`/usr/lib/gba-ds/run-game`](files/usr/lib/gba-ds/run-game) `[options] <game> <saves folder>` | Starts one game as nibOS needs: what DSlot runs |
 | [`/usr/share/dslot/emulators/gba-ds.toml`](files/usr/share/dslot/emulators/gba-ds.toml) | DSlot's description: the `GBADS` system, three options, "Clear resume state" |
 | `Saves/GBADS/<game>/` | The game's battery save (`.sav`), resume point (`.auto.state`) and save states |

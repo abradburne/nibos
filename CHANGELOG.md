@@ -2,11 +2,26 @@
 
 ## Unreleased
 
-- Interrupted settings saves recover the last complete copy; concurrent saves and restores
-  cannot share staging files. Restoring a file publishes it only after its copy completes,
-  so an interrupted restore can be retried without retaining a partial destination. Unexpected
-  generation types leave restoration pending without discarding retained data.
+- Settings saves and restores no longer interfere: an interrupted save keeps the last complete
+  copy, and an interrupted restore can be retried without leaving half-copied files. Restoring
+  after writing a new image is much faster. If the settings on the card can't be put back,
+  DSlot says so on the shelf instead of quietly not saving them any more.
 
+## 1.0.0-beta4
+
+GBA DS 1.8, newer emulators, and fixes for settings after writing a new image.
+
+- **GBA DS 1.8** (from 1.5): 97 games with a second screen instead of 51, among them the
+  Pokémon FireRed, LeafGreen, Ruby, Sapphire and Emerald, Final Fantasy I & II and IV, the two
+  Kirbys, Mario Pinball Land, WarioWare: Twisted! and Grand Theft Auto Advance, and more
+  releases of the games it had (DSlot's GBA DS page lists them once DSlot knows their codes).
+  GBA DS's own changes: a slightly faster mGBA, a Faster CPU setting for games that ran slowly
+  on a GBA, Game Boy Player rumble, and many second-screen fixes (GBA DS's changelog). nibOS's
+  pause menu, Back and Menu work as before (`rootfs/gba-ds`).
+- **Newer emulators.** PCSX ReARMed (PlayStation): CD seek and reset fixes, `.pbp` track
+  lengths and save-state fixes, and a faster GPU, with smoother frame times in 3D games.
+  Gearsystem 3.9.27 (Master System, Game Gear), about 30% faster. FinalBurn Neo (arcade): five
+  weeks of upstream fixes. PortMaster 2026.11.17: opening PortMaster offers the new version.
 - Mount NIBOS-DATA on an image's first boot when the newly added data partition has no kernel
   partition name yet.
 - A failed settings copy leaves the previous mirror intact, including when later files in
