@@ -15,14 +15,20 @@
 # nibos/settings/dslot/, readable on a computer. Not copied: the RetroAchievements sign-in (a
 # token kept private in the home folder; the drive is exFAT, which keeps no permissions, and
 # can be read on any computer: sign in again after writing a new image) and PulseAudio's
-# machine files. To start clean with a new image, remove nibos/settings, nibos/settings.old
-# and nibos/settings.new while the card is offline; leave the lock file in place.
-# The user is uid 1000's. ROOT and HOME_DIR override the drive and the home (for testing).
+# machine files. To start clean with a new image, remove nibos/settings, nibos/settings.old,
+# nibos/settings.new and nibos/settings.incomplete while the card is offline; leave the lock
+# file in place.
+# A failed restore leaves a notice for DSlot's shelf (/run/nibos/notice/settings): saving waits
+# for restoration, so it is off until the cause is fixed.
+# The user is uid 1000's. ROOT, HOME_DIR and NOTICE_DIR override the drive, the home and the
+# notices (for testing; with ROOT and no NOTICE_DIR, no notice is left).
 set -eu
 drive=${ROOT:-/mnt/roms}
 copy=$drive/nibos/settings
 user=$(getent passwd 1000 | cut -d: -f1)
 home=${HOME_DIR:-$(getent passwd 1000 | cut -d: -f6)}
+notice_dir=${NOTICE_DIR:-}
+[ -n "${ROOT:-}" ] || notice_dir=${notice_dir:-/run/nibos/notice}
 [ -n "$user" ] && [ -n "$home" ] || { echo "settings-mirror: no user 1000" >&2; exit 0; }
 
 # The copy's parts: the folder in the home, and its name under nibos/settings/.
@@ -50,9 +56,11 @@ copy_tree() {
 
 # The lock is outside every renamed directory, and is never removed: all writers and
 # restore must hold the same inode, including after a process is killed during publication.
+# Opened for append: an unchanged periodic save then writes nothing to the card. A save at
+# power-off or before sleep waits briefly for a periodic one to finish rather than skipping.
 lock_copy() {
-    exec 9>"$drive/nibos/.settings.lock"
-    flock -n 9 || { echo "settings-mirror: another save or restore is active" >&2; exit 1; }
+    exec 9>>"$drive/nibos/.settings.lock"
+    flock -w 3 9 || { echo "settings-mirror: another save or restore is active" >&2; exit 1; }
     # An unexpected reserved name is not an empty mirror or disposable staging.
     for generation in "$copy" "$copy.old" "$copy.new"; do
         if [ -e "$generation" ] || [ -L "$generation" ]; then
@@ -122,6 +130,14 @@ save)
     sync -f "$drive"
     rm -rf "$copy.old" ;;
 restore)
+    restore_failed() {
+        status=$?
+        [ "$status" != 0 ] && [ -n "$notice_dir" ] || return 0
+        { mkdir -p "$notice_dir" &&
+            echo "Your settings on the card could not be put back, and new ones are not being saved to it (journalctl -u nibos-settings-restore)" > "$notice_dir/settings.tmp" &&
+            mv "$notice_dir/settings.tmp" "$notice_dir/settings"; } 2>/dev/null || true
+    }
+    trap restore_failed EXIT
     # A missing card is not an empty settings copy. Leave the one-time marker absent so a
     # later boot can restore it.
     if [ -z "${ROOT:-}" ]; then
@@ -135,17 +151,25 @@ restore)
     [ -d "$drive/nibos" ] || { echo "settings-mirror: no settings on the drive to put back"; exit 0; }
     lock_copy
     if [ ! -d "$copy" ]; then
-        # A staging directory alone is not evidence of a completed save.
-        [ ! -e "$copy.new" ] || { echo "settings-mirror: incomplete settings copy" >&2; exit 1; }
-        echo "settings-mirror: no settings on the drive to put back"
+        # A staging directory alone is not a completed save: nothing to put back. It is set
+        # aside rather than restored from, and restoration completes, so that saving (which
+        # waits for it) starts again instead of staying off for good.
+        if [ -e "$copy.new" ]; then
+            [ -e "$copy.incomplete" ] || mv -T "$copy.new" "$copy.incomplete"
+            echo "settings-mirror: an unfinished save was set aside as $copy.incomplete: nothing to put back" >&2
+        else
+            echo "settings-mirror: no settings on the drive to put back"
+        fi
         exit 0
     fi
     # All home writes run as its owner. Staging is outside the mirrored paths, so an
     # uncatchable interruption cannot turn an unfinished restore file into saved settings.
     as_user() { runuser -u "$user" -- "$@"; }
     stage=$home/.local/state/nibos/settings-restore
+    # Parents with the home's usual modes; only the staging directory itself is private.
+    as_user mkdir -p "${stage%/*}"
     # shellcheck disable=SC2016 # expanded by the user shell
-    as_user sh -ec 'umask 077; mkdir -p "$1"' _ "$stage"
+    as_user sh -ec 'rm -rf "$1"; umask 077; mkdir "$1"' _ "$stage"
     parts | while read -r from to; do
         [ -d "$copy/$to" ] || continue
         as_user mkdir -p "$home/$from"
@@ -160,26 +184,16 @@ restore)
                 mkdir -p -m 755 "$target"
             done
         ' _ "$copy/$to" "$home/$from" {} +
-        # shellcheck disable=SC2016 # expanded by find's child shell
-        as_user find "$copy/$to" -type f -exec sh -ec '
-            src=$1; dst=$2; tmp=$3/file; shift 3
-            for file do
-                target=$dst${file#"$src"}
-                [ ! -e "$target" ] && [ ! -L "$target" ] || continue
-                rm -f "$tmp"
-                cp "$file" "$tmp"
-                chmod 644 "$tmp"
-                sync "$tmp"
-                # A hard link publishes the complete inode without replacing an existing
-                # name. A different destination filesystem fails safely and remains retryable.
-                if ! ln -T "$tmp" "$target"; then
-                    [ -e "$target" ] || [ -L "$target" ] || exit 1
-                fi
-                rm -f "$tmp"
-            done
-        ' _ "$copy/$to" "$home/$from" "$stage" {} +
+        # The whole part is staged and flushed once (exFAT keeps no modes: a fresh home's),
+        # then each complete file is published as a hard link, which never replaces a name:
+        # existing settings win. A different destination filesystem fails and stays retryable.
+        as_user cp -R "$copy/$to" "$stage/$to"
+        as_user find "$stage/$to" \( -type d -exec chmod 755 {} + \) -o \( -type f -exec chmod 644 {} + \)
+        as_user sync -f "$stage/$to"
+        as_user cp -R --link --update=none "$stage/$to/." "$home/$from/"
+        as_user rm -rf "$stage/$to"
     done
-    as_user rm -f "$stage/file"
+    as_user rm -rf "$stage"
     sync -f "$home"
     echo "settings-mirror: settings put back from $copy" ;;
 *)

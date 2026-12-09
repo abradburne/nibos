@@ -270,8 +270,9 @@ sys.exit(rc)
             self.assertEqual(self.invoke(env, "save").returncode, 0)
 
     def test_restore_interruption_is_retryable_without_mirroring_staging(self):
+        # cp:1 stages the part, sync:1 flushes it, cp:2 publishes it as hard links.
         for gate, when in (("cp:1", "partial"), ("cp:1", "after"),
-                           ("sync:1", "after"), ("ln:1", "after")):
+                           ("sync:1", "after"), ("cp:2", "before"), ("cp:2", "after")):
             with self.subTest(gate=gate, when=when), self.transaction() as f:
                 base, home, copy, _, env = f
                 (copy / "config/previous").write_bytes(b"complete restored bytes")
@@ -289,15 +290,16 @@ sys.exit(rc)
                 self.assertEqual((home / ".config/one").read_text(), "new one")
                 self.assertEqual((home / ".config/.nibos-restore.personal").read_bytes(), b"keep me")
                 self.assertEqual(target.stat().st_mode & 0o777, 0o644)
-                self.assertFalse((home / ".local/state/nibos/settings-restore/file").exists())
+                self.assertFalse((home / ".local/state/nibos/settings-restore").exists())
+                self.assertEqual((home / ".local").stat().st_mode & 0o777, 0o755)
                 self.assertEqual(self.invoke(env, "save").returncode, 0)
                 self.assertFalse(any("settings-restore" in p for p in snapshot(copy)))
 
     def test_restore_copy_and_link_errors_are_retryable(self):
-        for tool in ("cp", "ln"):
-            with self.subTest(tool=tool), self.transaction() as f:
+        for gate in ("cp:1", "cp:2"):
+            with self.subTest(gate=gate), self.transaction() as f:
                 base, home, _, _, env = f
-                env.update(GATE=tool + ":1", GATE_WHEN="fail")
+                env.update(GATE=gate, GATE_WHEN="fail")
                 result = self.invoke(env, "restore")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertTrue((base / "reached").exists())
@@ -316,9 +318,19 @@ sys.exit(rc)
             outside.mkdir()
             (outside / "settings").write_text("existing")
             (home / ".config/app").symlink_to(outside, target_is_directory=True)
-            result = self.invoke(env, "restore")
+            notices = base / "notice"
+            result = self.invoke(dict(env, NOTICE_DIR=str(notices)), "restore")
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(snapshot(outside), {"settings": b"existing"})
+            # Saving waits for restoration, so the failure must reach the shelf.
+            self.assertIn("could not be put back", (notices / "settings").read_text())
+
+    def test_successful_restore_leaves_no_notice(self):
+        with self.transaction() as (base, _, _, _, env):
+            notices = base / "notice"
+            result = self.invoke(dict(env, NOTICE_DIR=str(notices)), "restore")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((notices / "settings").exists())
 
     def test_unexpected_generation_type_is_not_empty_or_disposable(self):
         for name in ("settings", "settings.old", "settings.new"):
@@ -337,14 +349,23 @@ sys.exit(rc)
                     after.pop(".settings.lock", None)
                     self.assertEqual(after, before)
 
-    def test_uncommitted_first_save_is_not_successful_restore(self):
-        with self.transaction() as (_, _, copy, old, env):
+    def test_uncommitted_first_save_is_set_aside_not_restored(self):
+        with self.transaction() as (_, home, copy, old, env):
             shutil.rmtree(copy)
             shutil.rmtree(old)
-            copy.with_name("settings.new").mkdir()
+            staging = copy.with_name("settings.new")
+            (staging / "config").mkdir(parents=True)
+            (staging / "config/partial").write_bytes(b"unfinished save")
             result = self.invoke(env, "restore")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("incomplete settings copy", result.stderr)
+            # Restoration completes (so saving resumes) without restoring the staging copy.
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("set aside", result.stderr)
+            self.assertFalse((home / ".config/partial").exists())
+            self.assertFalse(staging.exists())
+            aside = copy.with_name("settings.incomplete")
+            self.assertEqual((aside / "config/partial").read_bytes(), b"unfinished save")
+            self.assertEqual(self.invoke(env, "save").returncode, 0)
+            self.assertEqual(snapshot(copy / "config"), snapshot(home / ".config"))
 
 
 def snapshot_from(files, prefix):
