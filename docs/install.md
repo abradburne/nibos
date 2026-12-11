@@ -17,6 +17,10 @@ Both give one of two setups:
 
 ## Writing an image
 
+Releases with a `nibos.rpi-imager-manifest` asset also support the
+[guided Imager installation](install-imager.md): open the catalog, choose the edition
+and card, then set up `provision.toml` manually. Back up before a fresh installation.
+
 1. **Get the image**: `nibos-<version>-rg-ds-plus.img.xz` (nibOS, https://nibos.alanb.dev) or
    `dslot-<version>-rg-ds-plus.img.xz` (nibOS + DSlot, https://dslot.alanb.dev), and
    `SHA256SUMS`, from a release (older releases name them `nibos-<version>-rgds[-dslot].img.xz`), or
