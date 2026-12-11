@@ -186,13 +186,13 @@ pub fn parse(text_in: &str) -> Result<Provision, Refusal> {
     Ok(p)
 }
 
-/// iwd's file name for a network: the name itself when it is only letters, digits, - and _,
+/// iwd's file name for a network: the name itself when it is only ASCII letters, digits, spaces, - and _,
 /// otherwise `=` and the name in hex; `.psk` with a passphrase, `.open` without.
 pub fn iwd_file_name(w: &Wifi) -> String {
     let plain = w
         .ssid
         .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'-' | b'_'));
     let stem = if plain {
         w.ssid.clone()
     } else {
@@ -205,10 +205,27 @@ pub fn iwd_file_name(w: &Wifi) -> String {
     )
 }
 
+// iwd reads ELL keyfile strings, not TOML: leading whitespace is skipped and
+// backslashes introduce escapes. Encode all spaces so their position is immaterial.
+fn iwd_string(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for c in value.chars() {
+        match c {
+            ' ' => encoded.push_str("\\s"),
+            '\t' => encoded.push_str("\\t"),
+            '\r' => encoded.push_str("\\r"),
+            '\n' => encoded.push_str("\\n"),
+            '\\' => encoded.push_str("\\\\"),
+            _ => encoded.push(c),
+        }
+    }
+    encoded
+}
+
 /// The iwd network file's contents.
 pub fn iwd_file(w: &Wifi) -> String {
     match &w.password {
-        Some(p) => format!("[Security]\nPassphrase={p}\n"),
+        Some(p) => format!("[Security]\nPassphrase={}\n", iwd_string(p)),
         None => "[Settings]\nAutoConnect=true\n".into(),
     }
 }
@@ -240,8 +257,8 @@ mod tests {
         assert_eq!(p.timezone.as_deref(), Some("Europe/London"));
         assert_eq!(p.data_card, Some(DataCard::Tf2));
         let w = p.wifi.unwrap();
-        assert_eq!(iwd_file_name(&w), "=4d79204e6574.psk");
-        assert_eq!(iwd_file(&w), "[Security]\nPassphrase=correct horse\n");
+        assert_eq!(iwd_file_name(&w), "My Net.psk");
+        assert_eq!(iwd_file(&w), "[Security]\nPassphrase=correct\\shorse\n");
         assert_eq!(p.user_password, Some(Some("s3cret".into())));
         assert_eq!(p.ssh_keys.unwrap(), [KEY]);
     }
@@ -257,6 +274,78 @@ mod tests {
         );
         let open = parse("[wifi]\nssid = \"cafe_1\"\n").unwrap().wifi.unwrap();
         assert_eq!(iwd_file_name(&open), "cafe_1.open");
+    }
+
+    #[test]
+    fn iwd_names_match_the_ssid_and_security_type() {
+        for (ssid, stem) in [
+            ("My Home Network", "My Home Network"),
+            (" leading trailing ", " leading trailing "),
+            ("  ", "  "),
+            ("cafe_1-5", "cafe_1-5"),
+            ("a.b", "=612e62"),
+            ("a/b", "=612f62"),
+            ("..", "=2e2e"),
+            ("=name", "=3d6e616d65"),
+            ("café", "=636166c3a9"),
+            ("\tNet", "=094e6574"),
+        ] {
+            for protected in [false, true] {
+                let password = if protected {
+                    "password = 'correct horse'\n"
+                } else {
+                    ""
+                };
+                let w = parse(&format!("[wifi]\nssid = '{ssid}'\n{password}"))
+                    .unwrap()
+                    .wifi
+                    .unwrap();
+                let extension = if protected { "psk" } else { "open" };
+                assert_eq!(iwd_file_name(&w), format!("{stem}.{extension}"));
+            }
+        }
+    }
+
+    #[test]
+    fn iwd_passwords_preserve_whitespace_and_literal_backslashes() {
+        // Expected keyfile values are independent fixtures from iwd.network(5).
+        // TOML literal strings preserve backslashes before iwd serialization.
+        for (password, encoded) in [
+            ("correct horse", r"correct\shorse"),
+            (" leading-pass", r"\sleading-pass"),
+            ("  leading trailing  ", r"\s\sleading\strailing\s\s"),
+            (r"eight\swords", r"eight\\swords"),
+            (r"eight\nwords", r"eight\\nwords"),
+            (r"ends-with\", r"ends-with\\"),
+            ("\t tab-first", r"\t\stab-first"),
+            ("quote\"#=;pass", "quote\"#=;pass"),
+            ("café pass", r"café\spass"),
+        ] {
+            let w = parse(&format!("[wifi]\nssid = 'Home'\npassword = '{password}'\n"))
+                .unwrap()
+                .wifi
+                .unwrap();
+            assert_eq!(w.password.as_deref(), Some(password));
+            assert_eq!(iwd_file(&w), format!("[Security]\nPassphrase={encoded}\n"));
+        }
+        for length in [8, 63] {
+            let w = parse(&format!(
+                "[wifi]\nssid = 'Home'\npassword = '{}'\n",
+                " ".repeat(length)
+            ))
+            .unwrap()
+            .wifi
+            .unwrap();
+            assert_eq!(
+                iwd_file(&w),
+                format!("[Security]\nPassphrase={}\n", r"\s".repeat(length))
+            );
+        }
+        let w = parse("[wifi]\nssid = 'Open Network'\n")
+            .unwrap()
+            .wifi
+            .unwrap();
+        assert_eq!(iwd_file(&w), "[Settings]\nAutoConnect=true\n");
     }
 
     #[test]
