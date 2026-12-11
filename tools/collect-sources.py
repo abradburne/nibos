@@ -70,6 +70,21 @@ OWN_PACKAGES = {
     "libretro-ppsspp-nibos": "core:ppsspp",
     "libretro-fbneo": "core:fbneo",
     "libretro-picodrive": "core:picodrive",
+    "libretro-beetle-vb": "core:beetle-vb",
+    "libretro-pokemini": "core:pokemini",
+    "libretro-potator": "core:potator",
+    "libretro-stella": "core:stella",
+    "libretro-prosystem": "core:prosystem",
+    "libretro-gearcoleco": "core:gearcoleco",
+    "libretro-freeintv": "core:freeintv",
+    "libretro-vecx": "core:vecx",
+    "libretro-beetle-pcfx": "core:beetle-pcfx",
+    "libretro-neocd": "core:neocd",
+    "libretro-mupen64plus-next-nibos": "core:mupen64plus-next",
+    "libretro-fake08": "core:fake08",
+    "libretro-tic80": "core:tic80",
+    "libretro-wasm4": "core:wasm4",
+    "libretro-ardens": "core:ardens",
 }
 
 

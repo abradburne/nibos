@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Seventeen more systems in the DSlot edition**, with nibcase 0.4.0 and DSlot 1.0.0-beta4:
+  Virtual Boy, Pokémon Mini, Watara Supervision, Atari 2600 and 7800, ColecoVision,
+  Intellivision, Vectrex, SuperGrafx, PC-FX, Neo Geo CD, Dreamcast, Nintendo 64, PICO-8,
+  TIC-80, WASM-4 and Arduboy. ColecoVision, Intellivision, PC-FX and Neo Geo CD have not been
+  run on the device (each needs a BIOS or a game that wasn't to hand). vecx and NeoCD are
+  non-commercial, and the image's notice says so. The Saturn is held back: neither core plays a
+  3D game at speed.
+- **nibkit 0.6.2** for the emulators' menus: RetroAchievements knows the new systems' folders.
+
 ## 1.0.0-beta5
 
 Rumble, with DSlot 1.0.0-beta3, and the newest emulators.

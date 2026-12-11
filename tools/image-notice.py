@@ -6,7 +6,7 @@
 PACKAGES_TXT is `pacman -Qi`'s name, version and licences, one package a line (rootfs/make-arch.sh).
 Appended: the packages whose licence isn't a plain free software one (custom, LicenseRef-...,
 non-commercial), each named, with what it means for whoever passes the image on where we know
-(Snes9x, FinalBurn Neo, PicoDrive, FDK-AAC); then every package with its version and licence.
+(Snes9x, FinalBurn Neo, PicoDrive, vecx, NeoCD, FDK-AAC); then every package with its version and licence.
 """
 import re
 import sys
@@ -24,6 +24,12 @@ NOTES = {
                  "only: this image, or anything built from it that includes PicoDrive, may not "
                  "be sold or used in a commercial product or activity, and a modified PicoDrive "
                  "must come with its complete source.",
+    "vecx": "vecx (the Vectrex core) has the Vectrex's system ROM, with Mine Storm, built into "
+            "it. Its rights holder, Smith Engineering, allowed only not-for-profit copies: this "
+            "image, or anything built from it that includes vecx, may not be sold.",
+    "neocd": "NeoCD (the Neo Geo CD core) is built with a Z80 emulator that is free for "
+             "non-commercial purposes only: this image, or anything built from it that includes "
+             "NeoCD, may not be sold or used commercially.",
     "libfdk-aac": "The Fraunhofer FDK AAC library (Bluetooth AAC audio) is redistributed under "
                   "Fraunhofer's licence, which grants no patent rights: AAC patent licences "
                   "are the user's affair where they apply.",
@@ -46,7 +52,7 @@ def main(notice, packages_txt):
     for name, version, lic in restricted:
         out.append(f"- {name} {version}: {lic}")
         note = next((n for key, n in NOTES.items() if name == key or name.startswith(key + "-")
-                     or (key in ("snes9x", "fbneo", "picodrive") and key in name)), None)
+                     or (key in ("snes9x", "fbneo", "picodrive", "vecx", "neocd") and key in name)), None)
         if note:
             out.append(f"  {note}")
     if not restricted:

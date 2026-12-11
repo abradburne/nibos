@@ -72,7 +72,10 @@ if [ "$edition" = dslot ]; then
 - nibcase (the libretro frontend) at $(commit "${NIBCASE_SRC:-$parent/nibcase}"): MIT, Apache-2.0. Its cores,
   each a package of its own: Snes9x (non-commercial, see below), Nestopia, BlastEm,
   Beetle PCE Fast, Beetle NeoPop, Beetle WonderSwan, Gearsystem, Handy, Game & Watch (gw),
-  PCSX ReARMed: their licences are in the package list below.
+  PCSX ReARMed, PPSSPP, FinalBurn Neo and PicoDrive (both non-commercial, see below), Beetle VB,
+  PokeMini, Potator, Stella, ProSystem, Gearcoleco, FreeIntv, vecx and NeoCD (both
+  non-commercial, see below), Beetle SuperGrafx, Beetle PC-FX, Flycast, Mupen64Plus-Next,
+  FAKE-08, TIC-80, WASM-4 and Ardens: their licences are in the package list below.
 - inktick (Game & Watch, a preview) at $(commit "${INKTICK_SRC:-$parent/inktick}"): MIT OR Apache-2.0.
 - Roboto Condensed (in DSlot and the emulators' menus): SIL OFL 1.1.
 - GBA DS 1.8 (GBA games with a second screen), built from nibOS's fork (abradburne/gba-ds,
@@ -159,7 +162,8 @@ if [ "$edition" = dslot ]; then
         cd '$dsperate/packaging/arch' && _src='$dsperate' _nibkit='$nibkit/nibkit-menu-c' $mk
         cd '$inkdot/packaging/nibos' && $mk
         cd '$nibcase/packaging/nibos' && $mk
-        for c in beetle-ngp beetle-wswan gearsystem gw handy pcsx-rearmed ppsspp fbneo picodrive; do (cd '$nibcase/packaging/cores/'\$c && $mk); done
+        for c in beetle-ngp beetle-wswan gearsystem gw handy pcsx-rearmed ppsspp fbneo picodrive \
+                 beetle-vb pokemini potator stella prosystem gearcoleco freeintv vecx beetle-pcfx neocd mupen64plus-next fake08 tic80 wasm4 ardens; do (cd '$nibcase/packaging/cores/'\$c && $mk); done
         cd '$inktick/packaging/nibos' && NIBKIT='$nibkit/nibkit' $mk
         cd '$NIBOS_ROOT/rootfs/portmaster' && $mk
         cd '$NIBOS_ROOT/rootfs/gba-ds' && _nibkit='$nibkit/nibkit-menu-c' $mk
