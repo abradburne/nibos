@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Wi-Fi provisioning uses iwd's plain filename for SSIDs containing spaces, and
+  preserves leading spaces and literal backslashes in passphrases.
+
 ## 1.0.0-beta5
 
 Rumble, with DSlot 1.0.0-beta3, and the newest emulators.

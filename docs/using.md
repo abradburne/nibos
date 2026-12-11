@@ -21,9 +21,13 @@ On a development card, drop a file on the card's ROMS volume, named after the ne
 Passphrase=the-network-password
 ```
 
-A network name with anything but letters, digits, `-` and `_` needs iwd's hex file name: `=`
-followed by the name in hex, e.g. `=4d79204e6574.psk` for "My Net". Open networks are
-`NAME.open`. Or plug a keyboard in and run `iwctl station wlan0 connect <network>`.
+ASCII letters, digits, spaces, `-` and `_` stay as they are in the filename:
+`My Net.psk` for "My Net". Any other character needs `=` followed by the SSID's
+UTF-8 bytes in lower-case hex: `=4d792e4e6574.psk` for "My.Net". Open networks use
+`.open` instead. In manually written iwd files, escape a leading space as `\s`
+and a literal backslash as `\\` in the passphrase ([iwd.network](https://kernel.googlesource.com/pub/scm/network/wireless/iwd/+/master/src/iwd.network.rst)).
+These are iwd file rules; `provision.toml` uses TOML strings and nibOS does the
+conversion. Or plug a keyboard in and run `iwctl station wlan0 connect <network>`.
 
 When the network comes up depends on the network mode (below). Power save is off: with it on,
 the RTL8821CS drops off the network while awake.
