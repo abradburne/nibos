@@ -75,6 +75,7 @@ for f in sys.argv[1:]:
 PY
     echo "python: ${#files[@]} files parse"
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -q -s tools -p 'test_settings_mirror.py'
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -q -s tools -p 'test_imager*.py'
     if [ -d kernel ]; then
         PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -q -s kernel -p 'test_*.py'
         echo "python: unit tests pass"

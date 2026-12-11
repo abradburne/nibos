@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Generate a verified Raspberry Pi Imager catalog on a draft before publication, with a
+  fresh-install guide and manual nibOS provisioning.
+
 ## 1.0.0-beta5
 
 Rumble, with DSlot 1.0.0-beta3, and the newest emulators.
