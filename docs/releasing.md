@@ -80,17 +80,23 @@ Kernel and U-Boot are not rebuilt here: a release that changes them is built onc
    images are `nibos-<version>-rg-ds-plus.img.xz` and `dslot-<version>-rg-ds-plus.img.xz`; the
    update files keep `nibos-<version>-rgds[-dslot].*`, which installed devices look for.
 3. Push this tree and the tag (`git push origin main v<version>`), and the project trees.
-4. The GitHub release, named `nibOS <version>`, not a prerelease:
+4. Stage a draft GitHub release, named `nibOS <version>`, not a prerelease:
 
    ```
-   gh release create v<version> --verify-tag --title "nibOS <version>" \
+   gh release create v<version> --draft --verify-tag --title "nibOS <version>" \
      --notes-file out/release-notes-<version>.md out/release-<version>/*
    gh release upload v<version> out/sources-<version>/nibos-<version>-sources-*.tar.zst \
      out/sources-<version>/nibos-<version>-sources-manifest.tsv out/sources-<version>/SOURCES.md
    ```
 
-   A device's updater reads the manifests from here, so the release is live for every device
-   the moment it exists.
+5. Run the [Imager catalog workflow](imager-catalog.md#release-sequence) for this
+   draft and its planned release date. Inspect its artifact and confirm
+   `nibos.rpi-imager-manifest` is attached. Stage any source-offer assets before
+   proceeding too: immutable releases cannot accept later uploads.
+6. Publish the draft in GitHub after reviewing the complete asset set. A device's
+   updater reads the manifests from here, so publication makes the release live
+   for every device. Check the catalog download before linking the
+   [Imager installation guide](install-imager.md) from the sites.
 
 ## 4. Checking it
 

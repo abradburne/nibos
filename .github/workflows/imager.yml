@@ -1,0 +1,79 @@
+# Stage metadata before publication, including for immutable releases.
+name: Imager catalog
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Draft release tag (for example v1.0.0-beta6)
+        required: true
+      release_id:
+        description: Numeric draft release ID (see docs/imager-catalog.md)
+        required: true
+      release_date:
+        description: Planned release date, YYYY-MM-DD (reuse this date on retries)
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: imager-${{ inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    # GitHub requires push-capable credentials even to read draft releases.
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # github.sha pins generator and board configuration to this dispatch revision.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download and verify both draft images
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          RELEASE_DATE: ${{ inputs.release_date }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          REVISION: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          . tools/lib.sh
+          python3 tools/imager-release.py prepare --repository "$REPOSITORY" --tag "$TAG" \
+            --directory out/imager --revision "$REVISION" --release-date "$RELEASE_DATE" \
+            --release-id "$RELEASE_ID" \
+            --board "$NIBOS_BOARD" --board-name "$BOARD_NAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: imager-catalog
+          path: |
+            out/imager/nibos.rpi-imager-manifest
+            out/imager/provenance.json
+          if-no-files-found: error
+  attach:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: imager-catalog
+          path: out/imager
+      - name: Attach by verified ID; leave publication to the maintainer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          REVISION: ${{ github.sha }}
+        run: |
+          python3 tools/imager-release.py attach --repository "$REPOSITORY" --tag "$TAG" \
+            --directory out/imager --revision "$REVISION"
