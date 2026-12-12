@@ -162,7 +162,7 @@ if [ "$edition" = dslot ]; then
         cd '$dsperate/packaging/arch' && _src='$dsperate' _nibkit='$nibkit/nibkit-menu-c' $mk
         cd '$inkdot/packaging/nibos' && $mk
         cd '$nibcase/packaging/nibos' && $mk
-        for c in beetle-ngp beetle-wswan gearsystem gw handy pcsx-rearmed ppsspp fbneo picodrive \
+        for c in beetle-ngp beetle-pce-fast beetle-wswan gearsystem gw handy pcsx-rearmed ppsspp fbneo picodrive \
                  beetle-vb pokemini potator stella prosystem gearcoleco freeintv vecx \
                  beetle-supergrafx beetle-pcfx neocd mupen64plus-next fake08 tic80 wasm4 ardens; do (cd '$nibcase/packaging/cores/'\$c && $mk); done
         cd '$inktick/packaging/nibos' && NIBKIT='$nibkit/nibkit' $mk

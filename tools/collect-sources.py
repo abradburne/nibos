@@ -62,6 +62,7 @@ OWN_PACKAGES = {
     "inktick": "inktick",
     "nibcase": "nibcase",
     "libretro-beetle-ngp": "core:beetle-ngp",
+    "libretro-beetle-pce-fast-nibos": "core:beetle-pce-fast",
     "libretro-beetle-wswan": "core:beetle-wswan",
     "libretro-gearsystem": "core:gearsystem",
     "libretro-gw": "core:gw",
