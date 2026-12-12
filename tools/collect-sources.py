@@ -78,6 +78,7 @@ OWN_PACKAGES = {
     "libretro-gearcoleco": "core:gearcoleco",
     "libretro-freeintv": "core:freeintv",
     "libretro-vecx": "core:vecx",
+    "libretro-beetle-supergrafx-nibos": "core:beetle-supergrafx",
     "libretro-beetle-pcfx": "core:beetle-pcfx",
     "libretro-neocd": "core:neocd",
     "libretro-mupen64plus-next-nibos": "core:mupen64plus-next",

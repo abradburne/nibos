@@ -8,7 +8,9 @@
   TIC-80, WASM-4 and Arduboy. ColecoVision, Intellivision, PC-FX and Neo Geo CD have not been
   run on the device (each needs a BIOS or a game that wasn't to hand). vecx and NeoCD are
   non-commercial, and the image's notice says so. The Saturn is held back: neither core plays a
-  3D game at speed.
+  3D game at speed. Four of the cores carry fixes found on the way: Arduboy states are 100 KB
+  rather than 17 MB, Atari 7800 and SuperGrafx states keep the sound, and an N64 program that
+  waits on the RDP no longer stops.
 - **nibkit 0.6.2** for the emulators' menus: RetroAchievements knows the new systems' folders.
 
 ## 1.0.0-beta5
