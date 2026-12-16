@@ -12,6 +12,8 @@
   rather than 17 MB, Atari 7800, PC Engine, SuperGrafx and PC-FX states keep the sound, and
   an N64 program that waits on the RDP no longer stops.
 - **nibkit 0.6.2** for the emulators' menus: RetroAchievements knows the new systems' folders.
+- Wi-Fi provisioning uses iwd's plain filename for SSIDs containing spaces, and
+  preserves leading spaces and literal backslashes in passphrases.
 
 ## 1.0.0-beta5
 
