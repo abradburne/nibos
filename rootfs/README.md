@@ -14,6 +14,7 @@ It is the dev system and the base the boot UI goes on.
 | [`dslot/`](dslot/README.md) | DSlot as the boot UI, and the games' launcher and settings |
 | [`splash/`](splash/README.md) | The power-on splash (`init=`) |
 | [`readahead/`](readahead/README.md) | Read-ahead of the boot UI's files from a systemd generator |
+| [`data-probe/`](data-probe/README.md) | Read-only format authority for a downloadable image's first boot |
 | [`mesa/`](mesa/README.md) | Mesa with only Panfrost and no LLVM |
 | [`safe-mode/`](safe-mode/README.md) | DSlot's restarts and the safe mode when it keeps failing |
 | [`portmaster/`](portmaster/README.md) | PortMaster as a nibOS platform, downloaded on request |

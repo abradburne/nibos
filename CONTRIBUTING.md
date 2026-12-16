@@ -16,6 +16,8 @@ Mac), a parse of every Python file and `mkboot.py`'s tests, and a check that eve
 link in the Markdown files points at something. The same runs on every push once the
 repository has a remote ([`.github/workflows/`](.github/workflows/)). Install shellcheck with
 `brew install shellcheck` (Mac) or `pacman -S shellcheck` (build machine).
+On Linux, the [first-boot regression tests](rootfs/data-probe/README.md) also need a C compiler,
+libblkid headers, exfatprogs and e2fsprogs.
 
 Anything that changes what runs on the device is tested on the device too, and says how in its
 commit message. Boot-time changes are measured from reset with the benchmarks

@@ -33,7 +33,8 @@
 # binary), SPLASH_PICTURES (a folder with boot.pspl and goodbye.pspl) and SPLASH_UNIT
 # (nibos-goodbye.service). NOFDK is the nibos-no-fdk-aac package (rootfs/no-fdk-aac). BOOTARGS is
 # the kernel command line for /boot/extlinux/extlinux.conf; DOCS a folder with the
-# image's NOTICE and licenses/ (tools/make-image.sh).
+# image's NOTICE and licenses/ (tools/make-image.sh). DATA_PROBE is the native read-only
+# data-probe binary (rootfs/data-probe), required for IMAGE=1 in both editions.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -178,7 +179,10 @@ printf '# nib bug-report: the bug tracker a report is sent to (a Sentry-style DS
 # first boot, the Wi-Fi import, the boot logs on ROMS, polkit for wheel, mDNS;
 # then the board's (boards/<board>/rootfs/files/).
 cp -R "$here/files/." "$NIBOS_ROOT/boards/$NIBOS_BOARD/rootfs/files/." "$root/"
-[ "$for_image" = 1 ] && cp -R "$here/image/files/." "$root/"
+if [ "$for_image" = 1 ]; then
+    cp -R "$here/image/files/." "$root/"
+    install -Dm755 "${DATA_PROBE:?DATA_PROBE, the read-only filesystem probe}" "$root/usr/lib/nibos/data-probe"
+fi
 # Not the Finder's .DS_Store and ._ files, should the tree have been browsed on a Mac.
 find "$root/etc" "$root/usr" \( -name .DS_Store -o -name "._*" \) -delete
 chmod 750 "$root/etc/polkit-1/rules.d"

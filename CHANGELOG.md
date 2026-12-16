@@ -14,6 +14,9 @@
 - **nibkit 0.6.2** for the emulators' menus: RetroAchievements knows the new systems' folders.
 - Wi-Fi provisioning uses iwd's plain filename for SSIDs containing spaces, and
   preserves leading spaces and literal backslashes in passphrases.
+- A new card's first start no longer formats space it couldn't read reliably, and setting up
+  the games drive again after an interruption keeps what is already on it. If the games drive
+  can't be set up, DSlot says so on the shelf ([recovery](docs/recovery.md#the-games-drive-wasnt-set-up)).
 
 ## 1.0.0-beta5
 

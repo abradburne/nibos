@@ -80,6 +80,24 @@ system can't be trusted either. The fix is to write the image again
 ([install.md](install.md#writing-an-image)), with Raspberry Pi Imager or `dd`; NIBOS-DATA
 (games, saves) is kept. A card that fails the check twice is probably failing itself.
 
+## The games drive wasn't set up
+
+On the first start of a new card, `nibos-firstboot-data` makes NIBOS-DATA over the rest of the
+card. It only formats space where a probe read successfully and found nothing. A read error,
+an ambiguous probe, or its own half-made NIBOS-DATA that won't mount leaves the card as it is
+and stops: DSlot shows "The games drive (NIBOS-DATA) could not be set up" on the shelf, and the
+service tries again at the next start. Another system's filesystem in that space is kept and
+first start finishes without a games drive. Either way the reason is in the journal:
+
+```bash
+journalctl -u nibos-firstboot-data
+cat /var/lib/nibos/state/data-partition
+```
+
+A read error usually means a failing card or reader: copy anything you need off the card
+first. If the space holds data you don't need (another system's partition, say), back it up,
+erase the card on a computer and write the image again; nibOS never erases it on its own.
+
 ## 3. Back to the stock bootloader (development card, Mac)
 
 If the card doesn't boot even with A held, put it in a Mac and run:

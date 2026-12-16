@@ -64,8 +64,14 @@ leaves the GPT in sectors 1-33 alone):
    anything uses `/mnt/roms`) runs while the marker on p5 isn't `done`: it moves the backup GPT
    to the card's end and adds p6 (`nibos-data`) over the rest of the card, then formats it
    exFAT, labelled `NIBOS-DATA`. The marker goes `factory`, `creating`, `formatting`, `done`,
-   written before each step, so a power cut resumes where it stopped. It never formats a
-   partition holding a file system it doesn't recognise as its own. The partition starts 8 MiB
+   written before each step, so a power cut resumes where it stopped. A missing, unreadable
+   or invalid progress marker fails initialization rather than publishing completion. The
+   read-only [data probe](../../rootfs/data-probe/README.md) must successfully find no supported
+   signature before formatting; a probe error or ambiguous result leaves the partition and
+   progress unchanged. An existing filesystem is preserved. In `formatting`, an existing
+   `NIBOS-DATA` resumes directory creation without another format; if mounting fails it stays
+   pending for recovery. No supported signature is not proof that arbitrary data is absent.
+   The partition starts 8 MiB
    after the state partition, past the end of the image file (which runs 1 MiB past it, for its
    backup GPT), so writing a newer image over the card doesn't touch it: the first boot makes
    the partition again in the same place, finds the exFAT labelled `NIBOS-DATA` there, and keeps
