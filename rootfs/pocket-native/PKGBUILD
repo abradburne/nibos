@@ -28,7 +28,7 @@ NIBOS_ROOT=$(cd "$startdir/../.." && pwd)
 _src=$(cd "${POCKET_NATIVE:?POCKET_NATIVE: the checkout of the fork to build}" && pwd)
 
 pkgname=pocket-native
-pkgver=0.6.6.r647.g312160d
+pkgver=0.6.6.r661.gb51d915
 pkgrel=1
 pkgdesc="Pocket Native: Nintendo 3DS games rebuilt for the handheld, for DSlot's 3DS page"
 url="https://github.com/abradburne/pocket-native"
