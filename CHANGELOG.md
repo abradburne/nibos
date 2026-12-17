@@ -17,6 +17,10 @@
 - A new card's first start no longer formats space it couldn't read reliably, and setting up
   the games drive again after an interruption keeps what is already on it. If the games drive
   can't be set up, DSlot says so on the shelf ([recovery](docs/recovery.md#the-games-drive-wasnt-set-up)).
+- Settings saves and restores no longer interfere: an interrupted save keeps the last complete
+  copy, and an interrupted restore can be retried without leaving half-copied files. Restoring
+  after writing a new image is much faster. If the settings on the card can't be put back,
+  DSlot says so on the shelf instead of quietly not saving them any more.
 
 ## 1.0.0-beta5
 

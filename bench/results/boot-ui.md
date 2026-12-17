@@ -1,9 +1,53 @@
 # The boot UI
 
 Seconds from reset with DSlot as the boot UI, measured with [`bench/boot-ui.sh`](../boot-ui.sh)
-(3 boots per row unless marked, the range). Hardware: Anbernic RG DS+. The October measurements
-use the development card in TF1, ROMs on the ROMS partition, kernel v7.3-rc7 and U-Boot v2026.10
-in Falcon mode.
+(3 boots per row unless marked, the range). Hardware: Anbernic RG DS+, the development card in
+TF1, ROMs on the ROMS partition. The older October measurements use kernel v7.3-rc7 and
+U-Boot v2026.10 in Falcon mode; other builds are identified in their sections.
+
+## 2026-12-02: interrupted settings restoration, beta3
+
+Hardware: Anbernic RG DS+, official DSlot beta3 build `2cb8642`, root B on ext4,
+TF1 data on exFAT, kernel `7.3.6-nibos-dirty`, DSlot `1.0.0beta2-1`, nibos-hw
+`0.1.0-55`, Mesa `1:26.3.1-3`. Charger connected; charging policy unchanged.
+Three reboots per variant, every run with restoration pending. Both variants include the
+mount-readiness correction from [PR #5](https://github.com/abradburne/nibos/pull/5) and
+copy-error correction from [PR #7](https://github.com/abradburne/nibos/pull/7).
+The candidate additionally serializes saves/restores, recovers interrupted generation
+publication, and publishes complete restored files without replacing existing settings.
+
+The real restore service used its normal card/helper path with `HOME_DIR` redirected to a
+fresh disposable home. The retained card mirror had a fixture of 100 new 8 KiB files and an
+existing destination value; every run checked the restored bytes, UID 1000, preservation of
+the existing value, and restore completion before DSlot. Real settings were preserved.
+One candidate run began with the canonical mirror renamed to `settings.old`, and recovered
+it before restoring. This measures a synthetic first-restoration workload, not ordinary
+marker-present boots or every possible settings tree.
+
+Clocks follow [boot-ui.sh](../boot-ui.sh): the arch counter minus CLOCK_BOOTTIME, plus the
+U-Boot bootstage stash, converts DSlot's first-frame journal stamp to time from reset.
+The restore column uses systemd's monotonic stamp from kernel start, a different origin.
+
+| Variant | Restore finished, seconds from kernel start | Shelf, seconds from reset |
+|---|---|---|
+| Baseline | 3.216–3.414 | 4.343–4.539 |
+| Candidate | 5.837–6.023 | 6.941–7.128 |
+
+The candidate median shelf time was about 2.6 seconds longer for this first-restoration workload.
+Neither variant reached the 30-second restore deadline. Baseline ran first; caches were not
+controlled. These ranges do not establish a universal latency bound or a speed improvement.
+The integrated baseline script SHA-256 was
+`7506d6f1b0651ae2a33c6bf2a677610a85edf75c9cab43501c68dd7b4a2a644a`;
+the integrated candidate was
+`d7e6ced87488ec03d2e4bf1b34a07419aa1c4739253cffcc163935b7b7f41dc3`.
+These include PR #5's guards; they are not identities for an independent patch before that
+prerequisite is integrated. The restore unit was identical between variants.
+
+A separate real deep-suspend/resume trial recorded an 17.376-second suspended interval,
+a new kernel entry/exit pair, unchanged boot identity, newly saved fixture bytes from the actual
+pre-sleep hook (the destination was absent before this cycle), and working Wi-Fi/SSH and DSlot afterward. Stock runtime was restored after
+testing. No physical power-cut, freshly flashed card, or complete package/release build is
+qualified by these runs.
 
 ## 2026-12-02: bounded settings mount wait
 
