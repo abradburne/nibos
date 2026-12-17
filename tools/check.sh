@@ -74,12 +74,14 @@ for f in sys.argv[1:]:
     ast.parse(open(f).read(), f)
 PY
     echo "python: ${#files[@]} files parse"
-    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -q -s tools -p 'test_settings_mirror.py'
     if [ -d kernel ]; then
         PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -q -s kernel -p 'test_*.py'
         echo "python: unit tests pass"
     fi
     if [ "$(uname -s)" = Linux ]; then
+        # The settings script uses GNU tools (flock, runuser, mv -T, sync -f) as on the device.
+        PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -q -s tools -p test_settings_mirror.py
+        echo "python: settings mirror passes"
         PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -q -s tools -p test_firstboot_data.py
         echo "python: first-boot format authority passes"
     fi
