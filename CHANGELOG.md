@@ -21,6 +21,8 @@
   copy, and an interrupted restore can be retried without leaving half-copied files. Restoring
   after writing a new image is much faster. If the settings on the card can't be put back,
   DSlot says so on the shelf instead of quietly not saving them any more.
+- Generate a verified Raspberry Pi Imager catalog on a draft before publication, with a
+  fresh-install guide and manual nibOS provisioning.
 
 ## 1.0.0-beta5
 
